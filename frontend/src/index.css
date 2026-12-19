@@ -115,7 +115,7 @@ input:focus, select:focus, textarea:focus {
   transform: none;
 }
 
-.portal-view { animation: portal-section-in 220ms ease-out both; }
+.portal-view { animation: portal-section-in 220ms ease-out forwards; }
 .portal-result-reveal { animation: portal-content-in 200ms ease-out both; }
 
 .inspection-workspace-grid {
@@ -150,7 +150,7 @@ input:focus, select:focus, textarea:focus {
 
 @keyframes portal-section-in {
   from { opacity: 0; transform: translateY(7px); }
-  to { opacity: 1; transform: translateY(0); }
+  to { opacity: 1; transform: none; }
 }
 
 @keyframes portal-content-in {

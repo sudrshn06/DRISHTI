@@ -349,32 +349,6 @@ main.portal-page .portal-result-reveal > .portal-card.border-l-4 h3 {
   background: #fbfcfd !important;
 }
 
-/* ---------- Modal polish ---------- */
-
-.fixed.inset-0.z-50.flex.items-end.bg-slate-900\/60 {
-  background: rgba(6, 18, 30, 0.66) !important;
-  backdrop-filter: blur(6px);
-}
-
-.fixed.inset-0.z-50.flex.items-end.bg-slate-900\/60 form[role="dialog"] {
-  border-color: var(--drishti-border) !important;
-  border-radius: 18px !important;
-  box-shadow: 0 28px 80px rgba(6, 18, 30, 0.28) !important;
-}
-
-.fixed.inset-0.z-50.flex.items-end.bg-slate-900\/60 form[role="dialog"] > .mt-4.rounded-xl.border.bg-slate-50 {
-  border-color: #dbe3e8 !important;
-  background: #f8fafb !important;
-}
-
-.fixed.inset-0.z-50.flex.items-end.bg-slate-900\/60 form[role="dialog"] button[type="submit"] {
-  background: var(--drishti-navy) !important;
-}
-
-.fixed.inset-0.z-50.flex.items-end.bg-slate-900\/60 form[role="dialog"] button[type="submit"]:hover {
-  background: var(--drishti-navy-2) !important;
-}
-
 /* ---------- Prepare Case / Regulatory Escalation ---------- */
 
 main.portal-page > button:first-child[class*="bg-slate-100"] {
