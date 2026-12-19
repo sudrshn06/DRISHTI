@@ -7,7 +7,7 @@
 
 ### Packaged Commodity Inspection Portal — *Every Label Counts*
 
-**Smart India Hackathon · Problem Statement `SIH26034`**
+
 *Legal Metrology packaged-commodity compliance, evidence first.*
 
 ![React](https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
@@ -290,6 +290,6 @@ DRISHTI provides **evidence-backed decision support**. Its output is not, by its
 
 <div align="center">
 
-**Built for SIH26034 · Every Label Counts 👁️**
+
 
 </div>
