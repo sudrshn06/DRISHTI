@@ -8,7 +8,7 @@ const formatDate = (value) => value ? new Date(value).toLocaleString(undefined, 
 const disposition = (item) => {
   if (item.lifecycle_status === 'FINALIZED' && item.overall_disposition === 'INCOMPLETE_INSPECTION') return { label: 'Documented Review Items', className: 'bg-amber-50 text-amber-800 border-amber-200' };
   return ({
-    VIOLATIONS_FOUND: { label: 'Possible violations found', className: 'bg-red-50 text-red-800 border-red-200' },
+    VIOLATIONS_FOUND: { label: 'Non-Compliant', className: 'bg-red-50 text-red-800 border-red-200' },
     REVIEW_REQUIRED: { label: 'Officer review required', className: 'bg-amber-50 text-amber-800 border-amber-200' },
     NO_VIOLATIONS_DETECTED_IN_EVALUATED_SCOPE: { label: 'No violations detected', className: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
     INCOMPLETE_INSPECTION: { label: 'Further evidence required', className: 'bg-slate-50 text-slate-700 border-slate-200' },
@@ -28,17 +28,19 @@ function MetricCard({ label, value, note, icon: Icon, onClick, tone = 'navy' }) 
     amber: 'bg-amber-100 text-amber-700',
     green: 'bg-emerald-100 text-emerald-700',
   }[tone];
+  const className = `portal-interactive min-h-40 border p-5 text-left shadow-[0_8px_24px_rgba(16,42,67,0.05)] ${toneClass}`;
+  const content = <>
+    <div className="flex items-start justify-between gap-3">
+      <span className="text-xs font-extrabold uppercase tracking-[0.10em] text-slate-600">{label}</span>
+      <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${iconClass}`}><Icon size={19} /></span>
+    </div>
+    <div className="mt-4 text-4xl font-extrabold tabular-nums tracking-tight">{value ?? 0}</div>
+    <p className="mt-2 text-xs leading-5 text-slate-600">{note}</p>
+  </>;
 
-  return (
-    <button type="button" onClick={onClick} className={`portal-interactive min-h-40 border p-5 text-left shadow-[0_8px_24px_rgba(16,42,67,0.05)] ${toneClass}`}>
-      <div className="flex items-start justify-between gap-3">
-        <span className="text-xs font-extrabold uppercase tracking-[0.10em] text-slate-600">{label}</span>
-        <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${iconClass}`}><Icon size={19} /></span>
-      </div>
-      <div className="mt-4 text-4xl font-extrabold tabular-nums tracking-tight">{value ?? 0}</div>
-      <p className="mt-2 text-xs leading-5 text-slate-600">{note}</p>
-    </button>
-  );
+  return onClick
+    ? <button type="button" onClick={onClick} className={className}>{content}</button>
+    : <div className={className}>{content}</div>;
 }
 
 export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHistory }) {
@@ -66,23 +68,23 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
     </div>
   );
 
-  const { workflow_counts: workflow = {}, attention_counts: attention = {}, report_counts: reports = {}, recent_inspections: recent = [], user_role: role, user_display_name: name, admin_metrics: admin } = data || {};
+  const { workflow_counts: workflow = {}, compliance_counts: compliance = {}, attention_counts: attention = {}, report_counts: reports = {}, recent_inspections: recent = [], user_role: role, user_display_name: name, admin_metrics: admin } = data || {};
   const total = workflow.total || 0;
   const attentionTotal = attention.total_needing_attention ?? ((attention.violations_found || 0) + (attention.review_required || 0) + (attention.incomplete_inspection || 0));
 
   return <main className="portal-page space-y-7 py-6 sm:py-8">
-    <section className="portal-card relative overflow-hidden border-0 bg-gradient-to-br from-[#102a43] via-[#163a5f] to-[#087f83] p-6 text-white shadow-[0_18px_50px_rgba(16,42,67,0.20)] sm:p-8">
+    <section className="portal-card relative overflow-hidden border border-slate-200 bg-white p-6 shadow-[0_12px_35px_rgba(16,42,67,0.08)] sm:p-8">
       <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full border border-white/10 bg-white/5" />
       <div className="pointer-events-none absolute -bottom-24 right-32 h-56 w-56 rounded-full bg-[#278342]/10 blur-2xl" />
       <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-teal-100">{role === 'ADMIN' ? 'Administrative oversight' : 'Officer workspace'}</p>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Inspection Dashboard</h1>
-          <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-100/85">Overview of packaged commodity inspections, evidence status, compliance outcomes and pending officer actions.</p>
-          {name && <p className="mt-3 text-sm text-white/80">Signed in as <strong className="text-white">{name}</strong></p>}
+          <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#087f83]">{role === 'ADMIN' ? 'Administrative oversight' : 'Officer workspace'}</p>
+          <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[#102a43] sm:text-4xl">Inspection Dashboard</h1>
+          <p className="mt-3 max-w-3xl text-sm font-medium leading-6 text-slate-700">Overview of packaged commodity inspections, evidence status, compliance outcomes and pending officer actions.</p>
+          {name && <p className="mt-3 text-sm text-slate-600">Signed in as <strong className="text-[#102a43]">{name}</strong></p>}
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
-          <button type="button" onClick={() => onNavigateToHistory?.({})} className="min-h-11 border border-white/30 bg-white/10 px-4 py-2 text-sm font-bold text-white backdrop-blur hover:bg-white/15">Open inspection register</button>
+          <button type="button" onClick={() => onNavigateToHistory?.({})} className="min-h-11 border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-[#102a43] hover:bg-slate-50">Open inspection register</button>
           <button type="button" onClick={onStartNew} className="inline-flex min-h-11 items-center justify-center gap-2 bg-white px-5 py-2 text-sm font-extrabold text-[#102a43] shadow-lg hover:bg-[#f6f4ef]"><Plus size={17} />Inspect product</button>
         </div>
       </div>
@@ -119,9 +121,9 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
       </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Total inspections" value={total} note="All recorded inspections" icon={ClipboardList} onClick={() => onNavigateToHistory?.({})} />
-        <MetricCard label="Possible violations" value={attention.violations_found} note="Confirmed non-compliance findings" icon={AlertCircle} tone="red" onClick={() => onNavigateToHistory?.({ disposition: 'VIOLATIONS_FOUND' })} />
-        <MetricCard label="Needs officer review" value={attention.review_required} note="Unresolved officer-review records" icon={AlertTriangle} tone="amber" onClick={() => onNavigateToHistory?.({ disposition: 'REVIEW_REQUIRED' })} />
-        <MetricCard label="Finalized inspections" value={workflow.finalized} note="Approved and immutable reports" icon={FileCheck2} tone="green" onClick={() => onNavigateToHistory?.({ lifecycle_status: 'FINALIZED' })} />
+        <MetricCard label="Compliant / Clear" value={compliance.compliant_clear} note="No confirmed violations or pending action" icon={FileCheck2} tone="green" />
+        <MetricCard label="Non-Compliant" value={compliance.non_compliant} note="Confirmed statutory violations" icon={AlertCircle} tone="red" onClick={() => onNavigateToHistory?.({ disposition: 'VIOLATIONS_FOUND' })} />
+        <MetricCard label="Needs Review" value={compliance.needs_review} note="Officer review or additional evidence required" icon={AlertTriangle} tone="amber" />
       </div>
     </section>
 
@@ -129,9 +131,9 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-5">
         <div>
           <h2 className="text-xl font-extrabold tracking-tight text-[#102a43]">Attention required</h2>
-          <p className="mt-1 text-sm text-slate-600">Open the relevant register view to continue the officer workflow.</p>
+          <p className="mt-1 text-sm text-slate-600">Workflow detail breakdown from stored report dispositions.</p>
         </div>
-        <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm font-extrabold tabular-nums text-amber-800">{attentionTotal} records require attention</span>
+        <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm font-extrabold tabular-nums text-amber-800">{attentionTotal} stored attention flags</span>
       </div>
       <div className="mt-5 grid gap-4 lg:grid-cols-3">
         {[

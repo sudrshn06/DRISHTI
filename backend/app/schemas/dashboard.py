@@ -21,6 +21,14 @@ class AttentionCounts(BaseModel):
     incomplete_inspection: int = Field(0, description="Finalized inspections with incomplete surface coverage")
     total_needing_attention: int = Field(0, description="Total inspections with non-clean statutory findings")
 
+class ComplianceCounts(BaseModel):
+    """Mutually exclusive inspection outcomes derived from stored state."""
+    model_config = ConfigDict(extra="forbid")
+
+    compliant_clear: int = Field(0, description="Completed inspections with no confirmed violation or pending action")
+    non_compliant: int = Field(0, description="Inspections with a stored confirmed deterministic FAIL")
+    needs_review: int = Field(0, description="Inspections requiring officer action or additional evidence")
+
 class ReportCounts(BaseModel):
     """Counts of report generation status among finalized inspections."""
     model_config = ConfigDict(extra="forbid")
@@ -41,6 +49,7 @@ class DashboardSummary(BaseModel):
     model_config = ConfigDict(extra="forbid")
     
     workflow_counts: WorkflowCounts = Field(..., description="Operational lifecycle breakdown")
+    compliance_counts: ComplianceCounts = Field(..., description="Mutually exclusive stored inspection outcomes")
     attention_counts: AttentionCounts = Field(..., description="Categorical findings needing inspector attention")
     report_counts: ReportCounts = Field(..., description="Report generation metrics")
     recent_inspections: List[InspectionSummaryItem] = Field(default_factory=list, description="Latest inspections worked on (up to 5)")

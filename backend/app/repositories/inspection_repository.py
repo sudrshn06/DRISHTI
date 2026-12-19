@@ -18,10 +18,70 @@ from app.schemas.history import (
 from app.schemas.dashboard import (
     DashboardSummary,
     WorkflowCounts,
+    ComplianceCounts,
     AttentionCounts,
     ReportCounts,
     AdminMetrics
 )
+
+
+def _stored_finding_statuses(snapshot_payload: Any, key: str) -> List[str]:
+    """Read finding statuses defensively from an immutable stored report payload."""
+    if not isinstance(snapshot_payload, dict):
+        return []
+    findings = snapshot_payload.get(key)
+    if not isinstance(findings, list):
+        return []
+    return [
+        str(finding.get("status", "")).upper()
+        for finding in findings
+        if isinstance(finding, dict)
+    ]
+
+
+def _classify_stored_dashboard_outcome(
+    lifecycle_status: str,
+    overall_disposition: Optional[str],
+    summary_counts: Any,
+    snapshot_payload: Any,
+) -> str:
+    """Classify one inspection once, using only its latest persisted assessment."""
+    statutory_statuses = (
+        _stored_finding_statuses(snapshot_payload, "declaration_findings")
+        + _stored_finding_statuses(snapshot_payload, "food_label_findings")
+    )
+    stored_fail_count = (
+        summary_counts.get("statutory_fail_count", 0)
+        if isinstance(summary_counts, dict)
+        else 0
+    )
+
+    if (
+        overall_disposition == "VIOLATIONS_FOUND"
+        or "FAIL" in statutory_statuses
+        or isinstance(stored_fail_count, (int, float)) and stored_fail_count > 0
+    ):
+        return "non_compliant"
+
+    if lifecycle_status != "FINALIZED" or overall_disposition is None:
+        return "needs_review"
+    if overall_disposition != "NO_VIOLATIONS_DETECTED_IN_EVALUATED_SCOPE":
+        return "needs_review"
+    if "REVIEW_REQUIRED" in statutory_statuses:
+        return "needs_review"
+
+    visual_statuses = _stored_finding_statuses(snapshot_payload, "visual_compliance_findings")
+    if any(status in {"REVIEW_REQUIRED", "NEEDS_RECAPTURE"} for status in visual_statuses):
+        return "needs_review"
+
+    capture_summary = snapshot_payload.get("capture_summary") if isinstance(snapshot_payload, dict) else None
+    if isinstance(capture_summary, dict):
+        if capture_summary.get("capture_status") not in (None, "COMPLETE_EVIDENCE_CAPTURE"):
+            return "needs_review"
+        if capture_summary.get("missing_required_views"):
+            return "needs_review"
+
+    return "compliant_clear"
 
 class InspectionRepository:
     """
@@ -701,7 +761,7 @@ class InspectionRepository:
         in_progress_count = wf_dict.get("IN_PROGRESS", 0)
         ready_for_review_count = wf_dict.get("READY_FOR_REVIEW", 0)
         finalized_count = wf_dict.get("FINALIZED", 0)
-        total_workflow = draft_count + in_progress_count + ready_for_review_count + finalized_count
+        total_workflow = sum(wf_dict.values())
 
         workflow_counts = WorkflowCounts(
             draft=draft_count,
@@ -715,12 +775,41 @@ class InspectionRepository:
         latest_snapshot_subq = (
             select(
                 ReportSnapshotModel.inspection_id,
-                ReportSnapshotModel.overall_disposition
+                ReportSnapshotModel.overall_disposition,
+                ReportSnapshotModel.summary_counts,
+                ReportSnapshotModel.snapshot_payload,
             )
             .distinct(ReportSnapshotModel.inspection_id)
             .order_by(ReportSnapshotModel.inspection_id, desc(ReportSnapshotModel.created_at))
             .subquery("latest_snapshots")
         )
+
+        outcome_stmt = (
+            select(
+                InspectionModel.lifecycle_status,
+                latest_snapshot_subq.c.overall_disposition,
+                latest_snapshot_subq.c.summary_counts,
+                latest_snapshot_subq.c.snapshot_payload,
+            )
+            .select_from(InspectionModel)
+            .outerjoin(
+                latest_snapshot_subq,
+                InspectionModel.inspection_id == latest_snapshot_subq.c.inspection_id,
+            )
+            .where(*insp_filter)
+        )
+        outcome_counts = {"compliant_clear": 0, "non_compliant": 0, "needs_review": 0}
+        for row in db.execute(outcome_stmt).all():
+            bucket = _classify_stored_dashboard_outcome(
+                lifecycle_status=row.lifecycle_status,
+                overall_disposition=row.overall_disposition,
+                summary_counts=row.summary_counts,
+                snapshot_payload=row.snapshot_payload,
+            )
+            outcome_counts[bucket] += 1
+
+        compliance_counts = ComplianceCounts(**outcome_counts)
+        assert sum(outcome_counts.values()) == total_workflow
 
         att_stmt = (
             select(
@@ -797,6 +886,7 @@ class InspectionRepository:
 
         return DashboardSummary(
             workflow_counts=workflow_counts,
+            compliance_counts=compliance_counts,
             attention_counts=attention_counts,
             report_counts=report_counts,
             recent_inspections=recent_inspections,

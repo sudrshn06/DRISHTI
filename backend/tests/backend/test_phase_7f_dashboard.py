@@ -1,5 +1,6 @@
 import io
 import uuid
+from collections import Counter
 import cv2
 import numpy as np
 from unittest.mock import patch
@@ -76,6 +77,11 @@ def test_dashboard_empty_state_metrics(client: TestClient, db_session: Session):
     assert data["workflow_counts"]["ready_for_review"] == 0
     assert data["workflow_counts"]["finalized"] == 0
     assert data["workflow_counts"]["total"] == 0
+    assert data["compliance_counts"] == {
+        "compliant_clear": 0,
+        "non_compliant": 0,
+        "needs_review": 0,
+    }
 
     assert data["attention_counts"]["violations_found"] == 0
     assert data["attention_counts"]["review_required"] == 0
@@ -92,6 +98,65 @@ def test_dashboard_empty_state_metrics(client: TestClient, db_session: Session):
     assert "score" not in data
     assert "grade" not in data
     assert "compliance_percentage" not in data
+
+
+def test_dashboard_compliance_counts_partition_stored_inspections(client: TestClient, db_session: Session):
+    """Every scoped inspection is classified once from stored lifecycle/report state."""
+    user, token = _create_user_and_token(db_session, f"partition_{uuid.uuid4().hex[:6]}", "INSPECTOR")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    cases = [
+        ("DRAFT", None, {}, "needs_review"),
+        ("IN_PROGRESS", None, {}, "needs_review"),
+        ("READY_FOR_REVIEW", None, {}, "needs_review"),
+        ("FINALIZED", None, {}, "needs_review"),
+        ("FINALIZED", "NO_VIOLATIONS_DETECTED_IN_EVALUATED_SCOPE", {}, "compliant_clear"),
+        ("FINALIZED", "REVIEW_REQUIRED", {"declaration_findings": []}, "needs_review"),
+        ("FINALIZED", "INCOMPLETE_INSPECTION", {}, "needs_review"),
+        ("FINALIZED", "VIOLATIONS_FOUND", {}, "non_compliant"),
+        (
+            "FINALIZED",
+            "REVIEW_REQUIRED",
+            {"declaration_findings": [{"status": "FAIL", "rule_id": "STORED_DETERMINISTIC_RULE"}]},
+            "non_compliant",
+        ),
+    ]
+
+    for index, (lifecycle, disposition, payload, _expected_bucket) in enumerate(cases):
+        inspection_id = f"partition_{index}_{uuid.uuid4().hex[:8]}"
+        db_session.add(InspectionModel(
+            inspection_id=inspection_id,
+            reference_date="2026-08-26",
+            product_category=f"Fixture {index}",
+            capture_plan_id="PLAN_DEFAULT",
+            lifecycle_status=lifecycle,
+            created_by_user_id=user.user_id,
+        ))
+        if disposition is not None:
+            db_session.flush()
+            db_session.add(ReportSnapshotModel(
+                report_id=f"partition_report_{index}_{uuid.uuid4().hex[:8]}",
+                inspection_id=inspection_id,
+                schema_version="1.0",
+                generated_at="2026-08-26T12:00:00Z",
+                overall_disposition=disposition,
+                disposition_reason="Stored dashboard classification fixture",
+                summary_counts={},
+                snapshot_payload=payload,
+            ))
+    db_session.commit()
+
+    response = client.get("/api/dashboard", headers=headers)
+    assert response.status_code == 200
+    data = response.json()
+    expected = Counter(case[3] for case in cases)
+
+    assert data["compliance_counts"] == {
+        "compliant_clear": expected["compliant_clear"],
+        "non_compliant": expected["non_compliant"],
+        "needs_review": expected["needs_review"],
+    }
+    assert sum(data["compliance_counts"].values()) == data["workflow_counts"]["total"] == len(cases)
 
 
 def test_dashboard_inspector_workflow_and_attention_counts(client: TestClient, db_session: Session):
@@ -225,6 +290,12 @@ def test_dashboard_inspector_workflow_and_attention_counts(client: TestClient, d
     assert wf["finalized"] == 3
     assert wf["total"] == 6
 
+    assert data["compliance_counts"] == {
+        "compliant_clear": 1,
+        "non_compliant": 1,
+        "needs_review": 4,
+    }
+
     # Attention counts
     att = data["attention_counts"]
     assert att["violations_found"] == 1
@@ -282,6 +353,8 @@ def test_dashboard_multi_user_isolation(client: TestClient, db_session: Session)
     assert data_a["workflow_counts"]["finalized"] == 3
     assert data_a["workflow_counts"]["draft"] == 0
     assert data_a["workflow_counts"]["total"] == 3
+    assert data_a["compliance_counts"]["needs_review"] == 3
+    assert sum(data_a["compliance_counts"].values()) == data_a["workflow_counts"]["total"]
 
     # Inspector B dashboard
     resp_b = client.get("/api/dashboard", headers={"Authorization": f"Bearer {token_b}"})
@@ -290,6 +363,11 @@ def test_dashboard_multi_user_isolation(client: TestClient, db_session: Session)
     assert data_b["workflow_counts"]["finalized"] == 0
     assert data_b["workflow_counts"]["draft"] == 1
     assert data_b["workflow_counts"]["total"] == 1
+    assert data_b["compliance_counts"] == {
+        "compliant_clear": 0,
+        "non_compliant": 0,
+        "needs_review": 1,
+    }
     assert len(data_b["recent_inspections"]) == 1
     assert data_b["recent_inspections"][0]["inspection_id"] == insp_b.inspection_id
 
@@ -396,6 +474,11 @@ def test_dashboard_incomplete_inspection_attention_count(client: TestClient, db_
     assert data["attention_counts"]["violations_found"] == 0
     assert data["attention_counts"]["review_required"] == 0
     assert data["attention_counts"]["total_needing_attention"] == 1
+    assert data["compliance_counts"] == {
+        "compliant_clear": 0,
+        "non_compliant": 0,
+        "needs_review": 1,
+    }
 
 
 def test_dashboard_history_filter_integration(client: TestClient, db_session: Session):
@@ -556,6 +639,11 @@ def test_dashboard_report_counts_breakdown(client: TestClient, db_session: Sessi
     assert data["workflow_counts"]["finalized"] == 4
     assert data["report_counts"]["finalized_with_report"] == 2
     assert data["report_counts"]["finalized_without_report"] == 2
+    assert data["compliance_counts"] == {
+        "compliant_clear": 2,
+        "non_compliant": 0,
+        "needs_review": 2,
+    }
 
 
 def test_dashboard_strictly_zero_compliance_scores(client: TestClient, db_session: Session):
@@ -678,6 +766,7 @@ def test_dashboard_multi_user_operational_e2e(client: TestClient, db_session: Se
     assert d_alpha["workflow_counts"]["finalized"] == 1
     assert d_alpha["workflow_counts"]["in_progress"] == 0
     assert d_alpha["workflow_counts"]["total"] == 3
+    assert sum(d_alpha["compliance_counts"].values()) == d_alpha["workflow_counts"]["total"]
 
     fin_disp = fin_res.json()["report_snapshot"]["overall_disposition"]
     assert d_alpha["attention_counts"][fin_disp.lower()] == 1
@@ -701,6 +790,8 @@ def test_dashboard_multi_user_operational_e2e(client: TestClient, db_session: Se
     assert d_beta["workflow_counts"]["ready_for_review"] == 0
     assert d_beta["workflow_counts"]["finalized"] == 0
     assert d_beta["workflow_counts"]["total"] == 1
+    assert d_beta["compliance_counts"]["needs_review"] == 1
+    assert sum(d_beta["compliance_counts"].values()) == d_beta["workflow_counts"]["total"]
     assert d_beta["attention_counts"]["violations_found"] == 0
     assert len(d_beta["recent_inspections"]) == 1
     assert d_beta["recent_inspections"][0]["inspection_id"] == id_beta
@@ -715,6 +806,7 @@ def test_dashboard_multi_user_operational_e2e(client: TestClient, db_session: Se
     d_admin = resp_admin.json()
     assert d_admin["user_role"] == "ADMIN"
     assert d_admin["workflow_counts"]["total"] >= 4
+    assert sum(d_admin["compliance_counts"].values()) == d_admin["workflow_counts"]["total"]
     assert d_admin["admin_metrics"]["total_inspectors"] >= 3
     assert d_admin["admin_metrics"]["total_system_inspections"] >= 4
 
@@ -723,5 +815,5 @@ def test_dashboard_multi_user_operational_e2e(client: TestClient, db_session: Se
     assert resp_empty.status_code == 200
     d_empty = resp_empty.json()
     assert d_empty["workflow_counts"]["total"] == 0
+    assert sum(d_empty["compliance_counts"].values()) == 0
     assert d_empty["recent_inspections"] == []
-

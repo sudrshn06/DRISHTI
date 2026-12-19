@@ -117,6 +117,76 @@ def test_gemini_schema_cannot_represent_or_write_legal_verdicts():
 
 
 @pytest.mark.asyncio
+async def test_blank_optional_gemini_placeholders_do_not_reject_valid_response():
+    model_payload = {
+        "raw_visible_text": [],
+        "context_suggestions": [],
+        "declarations": {
+            "brand_trade_name": {
+                "raw_text": "TATA sampann",
+                "value": "TATA sampann",
+                "confidence": 0.99,
+                "uncertain": False,
+                "contradiction": False,
+                "evidence_note": "Brand text is clearly visible",
+            },
+            "allergens": {
+                "raw_text": "",
+                "value": "",
+                "confidence": 0.0,
+                "uncertain": True,
+                "contradiction": False,
+                "evidence_note": "",
+            },
+            "nutrition": {
+                "raw_text": "",
+                "value": "",
+                "confidence": 0.0,
+                "uncertain": True,
+                "contradiction": False,
+                "evidence_note": "",
+            },
+        },
+        "uncertainty_flags": [],
+        "contradiction_flags": [],
+    }
+
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "responseId": "placeholder-prune-success",
+                "candidates": [{
+                    "finishReason": "STOP",
+                    "content": {"parts": [{"text": json.dumps(model_payload)}]},
+                }],
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        reader = GeminiPackageReader(
+            enabled=True,
+            api_key="test-key",
+            model="test-model",
+            client=client,
+        )
+        result = await reader.analyze_package(
+            image_bytes=b"image",
+            media_type="image/png",
+            view_id="FRONT",
+        )
+    finally:
+        await client.aclose()
+
+    assert result.status == GeminiAnalysisStatus.SUCCEEDED
+    assert result.metadata.response_id == "placeholder-prune-success"
+    assert result.declarations.brand_trade_name.value == "TATA sampann"
+    assert result.declarations.allergens is None
+    assert result.declarations.nutrition is None
+
+
+@pytest.mark.asyncio
 async def test_invalid_gemini_json_degrades_without_candidates():
     async def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(

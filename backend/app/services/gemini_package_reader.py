@@ -204,6 +204,102 @@ def _gemini_response_schema() -> dict:
     )
 
 
+_GEMINI_SINGLE_OBSERVATION_FIELDS = (
+    "mrp",
+    "net_quantity",
+    "country_of_origin",
+    "common_generic_name",
+    "brand_trade_name",
+    "consumer_care",
+    "unit_sale_price",
+    "qr_common_name_instruction",
+    "fssai_licence",
+    "ingredients",
+    "allergens",
+    "nutrition",
+    "veg_non_veg",
+)
+
+_GEMINI_LIST_OBSERVATION_FIELDS = (
+    "manufacturer_packer_importer",
+    "dates",
+)
+
+
+def _prune_ungrounded_gemini_placeholders(payload: dict) -> dict:
+    """Drop advisory observations that lack the required visible-text grounding.
+
+    Gemini can occasionally emit an optional observation object with empty
+    ``raw_text`` / ``evidence_note`` instead of omitting that observation.
+    The local schema correctly rejects such an ungrounded observation, but
+    rejecting the entire otherwise-valid response discards useful advisory
+    observations from the same image.
+
+    This sanitizer is deliberately fail-closed: an observation missing either
+    required grounding string is discarded rather than accepted or invented.
+    Authoritative OCR and legal-rule inputs are unchanged.
+    """
+    if not isinstance(payload, dict):
+        return payload
+
+    declarations = payload.get("declarations")
+    if isinstance(declarations, dict):
+        declarations = dict(declarations)
+
+        for field in _GEMINI_SINGLE_OBSERVATION_FIELDS:
+            observation = declarations.get(field)
+            if isinstance(observation, dict):
+                raw_text = str(observation.get("raw_text") or "").strip()
+                evidence_note = str(observation.get("evidence_note") or "").strip()
+                if not raw_text or not evidence_note:
+                    logger.warning(
+                        "Discarding ungrounded Gemini %s placeholder with blank raw_text/evidence_note.",
+                        field,
+                    )
+                    declarations.pop(field, None)
+
+        for field in _GEMINI_LIST_OBSERVATION_FIELDS:
+            observations = declarations.get(field)
+            if isinstance(observations, list):
+                grounded = []
+                for observation in observations:
+                    if not isinstance(observation, dict):
+                        grounded.append(observation)
+                        continue
+                    raw_text = str(observation.get("raw_text") or "").strip()
+                    evidence_note = str(observation.get("evidence_note") or "").strip()
+                    if raw_text and evidence_note:
+                        grounded.append(observation)
+                    else:
+                        logger.warning(
+                            "Discarding ungrounded Gemini %s list item with blank raw_text/evidence_note.",
+                            field,
+                        )
+                declarations[field] = grounded
+
+        payload = dict(payload)
+        payload["declarations"] = declarations
+
+    suggestions = payload.get("context_suggestions")
+    if isinstance(suggestions, list):
+        grounded_suggestions = []
+        for suggestion in suggestions:
+            if not isinstance(suggestion, dict):
+                grounded_suggestions.append(suggestion)
+                continue
+            evidence = suggestion.get("evidence")
+            if isinstance(evidence, list) and any(str(item).strip() for item in evidence):
+                grounded_suggestions.append(suggestion)
+            else:
+                logger.warning(
+                    "Discarding ungrounded Gemini context suggestion with no evidence."
+                )
+        payload = dict(payload)
+        payload["context_suggestions"] = grounded_suggestions
+
+    return payload
+
+
 def build_gemini_prompt(view_id: str, capture_id: Optional[str] = None) -> str:
     """Builds the generic, product-agnostic package-reading instruction."""
     return f"""
@@ -350,7 +446,10 @@ class GeminiPackageReader(ContextualVisionProvider):
             if not response_text:
                 return self._fallback(GeminiAnalysisStatus.INVALID_RESPONSE, "EMPTY_RESPONSE")
 
-            parsed = GeminiModelPayload.model_validate(json.loads(response_text))
+            parsed_payload = _prune_ungrounded_gemini_placeholders(
+                json.loads(response_text)
+            )
+            parsed = GeminiModelPayload.model_validate(parsed_payload)
             self._anchor_provenance(parsed, capture_id=capture_id, view_id=view_id)
             return GeminiPackageAnalysis(
                 status=GeminiAnalysisStatus.SUCCEEDED,
@@ -364,7 +463,13 @@ class GeminiPackageReader(ContextualVisionProvider):
         except httpx.TimeoutException:
             logger.warning("Gemini package reading timed out; continuing with existing OCR flow.")
             return self._fallback(GeminiAnalysisStatus.TIMEOUT, "TIMEOUT")
-        except (json.JSONDecodeError, ValidationError, ValueError, TypeError):
+        except ValidationError as exc:
+            logger.warning(
+                "Gemini structured response failed local validation: %s",
+                exc.errors(include_url=False),
+            )
+            return self._fallback(GeminiAnalysisStatus.INVALID_RESPONSE, "SCHEMA_VALIDATION_FAILED")
+        except (json.JSONDecodeError, ValueError, TypeError):
             logger.warning("Gemini returned an invalid structured response; continuing with existing OCR flow.")
             return self._fallback(GeminiAnalysisStatus.INVALID_RESPONSE, "SCHEMA_VALIDATION_FAILED")
         except httpx.HTTPStatusError as exc:
