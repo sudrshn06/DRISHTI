@@ -111,7 +111,7 @@ export default function RuleLibrary() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-extrabold text-slate-700 dark:bg-slate-700 dark:text-slate-300">{rule.provision_number}</span>
+                    <span className="rounded-[6px] border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-extrabold tabular-nums text-slate-800 dark:bg-slate-700 dark:text-slate-200">{rule.provision_number}</span>
                     <h3 className="text-lg font-extrabold leading-6 text-[#102a43] dark:text-white">{rule.title}</h3>
                   </div>
                 </div>
@@ -139,7 +139,7 @@ export default function RuleLibrary() {
 
               <div className="mt-4 grid gap-2 border-t border-slate-200 pt-4 text-xs text-slate-500 sm:grid-cols-2 dark:text-slate-400">
                 <div><span className="font-bold text-slate-700 dark:text-slate-300">Official source:</span> {rule.official_source}</div>
-                <div><span className="font-bold text-slate-700 dark:text-slate-300">Effective from:</span> {rule.effective_from}</div>
+                <div className="tabular-nums"><span className="font-bold text-slate-700 dark:text-slate-300">Effective from:</span> {rule.effective_from}</div>
               </div>
             </article>
           ))}
