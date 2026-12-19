@@ -114,7 +114,7 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
     <section aria-labelledby="overview-title">
       <div className="mb-4 flex items-end justify-between gap-3">
         <div>
-          <h2 id="overview-title" className="text-xl font-extrabold tracking-tight text-[#102a43]">Inspection overview</h2>
+          <h2 id="overview-title" className="civic-section-title text-xl font-extrabold tracking-tight text-[#102a43]">Inspection overview</h2>
           <p className="mt-1 text-sm text-slate-600">Authoritative counts from the inspection register.</p>
         </div>
         <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 shadow-sm">{total} total records</span>
@@ -130,7 +130,7 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
     <section className="portal-card p-5 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-5">
         <div>
-          <h2 className="text-xl font-extrabold tracking-tight text-[#102a43]">Attention required</h2>
+          <h2 className="civic-section-title text-xl font-extrabold tracking-tight text-[#102a43]">Attention required</h2>
           <p className="mt-1 text-sm text-slate-600">Workflow detail breakdown from stored report dispositions.</p>
         </div>
         <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm font-extrabold tabular-nums text-amber-800">{attentionTotal} stored attention flags</span>
@@ -152,7 +152,7 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
     <section className="portal-card overflow-hidden">
       <div className="flex items-center justify-between gap-4 border-b border-slate-200 bg-gradient-to-r from-white to-slate-50/70 px-5 py-5 sm:px-6">
         <div>
-          <h2 className="text-xl font-extrabold tracking-tight text-[#102a43]">Recent inspections</h2>
+          <h2 className="civic-section-title text-xl font-extrabold tracking-tight text-[#102a43]">Recent inspections</h2>
           <p className="mt-1 text-sm text-slate-600">Most recently updated records.</p>
         </div>
         <button type="button" onClick={() => onNavigateToHistory?.({})} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-extrabold text-[#087f83] hover:bg-[#e8f6f5]">View all <ArrowRight size={15} /></button>

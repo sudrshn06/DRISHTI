@@ -97,10 +97,15 @@ input:focus, select:focus, textarea:focus {
 
 .portal-card {
   border: 1px solid var(--portal-border);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.97);
-  box-shadow: var(--portal-shadow-soft);
+  border-radius: 10px;
+  background: var(--portal-white);
+  box-shadow: none;
   overflow: clip;
+}
+
+.civic-section-title {
+  border-left: 3px solid var(--portal-teal);
+  padding-left: 0.75rem;
 }
 
 .portal-view { animation: portal-section-in 220ms ease-out both; }

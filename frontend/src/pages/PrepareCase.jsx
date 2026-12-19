@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowLeft, Download, Share2, AlertCircle, CheckSquare, Shield, Info } from 'lucide-react';
 import { downloadEvidencePackage, getInspection } from '../services/api';
 import {
@@ -386,7 +387,7 @@ export const PrepareCase = ({ inspectionId, onBack, externalPortalUrl }) => {
               <p className="text-center text-xs text-slate-500">External complaint portal is not configured.</p>
             )}
 
-            <div className="p-3 bg-indigo-50/50 dark:bg-indigo-950/15 rounded-lg border border-indigo-100/50 dark:border-indigo-900/30 text-[11px] text-slate-500 dark:text-slate-450 leading-relaxed flex gap-2">
+            <div className="p-3 bg-indigo-50/50 dark:bg-indigo-950/15 rounded-lg border border-indigo-100/50 dark:border-indigo-900/30 text-[11px] text-indigo-900 dark:text-indigo-200 leading-relaxed flex gap-2">
               <Shield size={16} className="text-indigo-500 shrink-0 mt-0.5" />
               <p>
                 DRISHTI prepares the draft and evidence only. The officer decides whether to continue and completes any external submission personally.
@@ -396,9 +397,9 @@ export const PrepareCase = ({ inspectionId, onBack, externalPortalUrl }) => {
         </div>
       </div>
 
-      {showPortalConfirmation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" role="presentation">
-          <div className="w-full max-w-md space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-700 dark:bg-slate-800" role="dialog" aria-modal="true" aria-labelledby="submission-confirm-title">
+      {showPortalConfirmation && createPortal(
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60" role="presentation">
+          <div className="my-auto w-full max-w-md max-h-[85vh] overflow-y-auto space-y-4 rounded-[10px] border border-[#d9e2e8] bg-white p-6 dark:border-slate-700 dark:bg-slate-800" role="dialog" aria-modal="true" aria-labelledby="submission-confirm-title">
             <div>
               <h2 id="submission-confirm-title" className="text-lg font-bold text-slate-900 dark:text-slate-100">Officer confirmation required</h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
@@ -422,7 +423,8 @@ export const PrepareCase = ({ inspectionId, onBack, externalPortalUrl }) => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </main>
   );
