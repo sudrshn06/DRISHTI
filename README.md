@@ -1,117 +1,250 @@
-# DRISHTI
+<div align="center">
 
-**Packaged Commodity Inspection Portal — Every Label Counts**
-SIH PS ID => SIH26034
-## Why DRISHTI?
+<!-- TODO: add docs/assets/banner.png (remove this comment once added) -->
+<!-- <img src="docs/assets/banner.png" alt="DRISHTI banner" width="100%"> -->
 
-Manual packaged-commodity inspection requires officers to examine dense declarations across multiple package surfaces while applying product-specific regulatory requirements. DRISHTI turns captured package evidence into a structured, traceable inspection workflow while keeping legal decisions deterministic and officer-controlled.
+# 👁️ DRISHTI
 
-DRISHTI is an evidence-first packaged-commodity inspection and decision-support system for Legal Metrology inspectors. It helps an authenticated officer capture package surfaces, assess image quality, extract visible declarations, reconcile machine observations, apply deterministic regulatory rules, review evidence, and finalize an evidence-backed report.
+### Packaged Commodity Inspection Portal — *Every Label Counts*
 
-DRISHTI does not replace the inspecting officer. Gemini observations are contextual and advisory; they never make a legal decision. PaddleOCR is the sole OCR engine, deterministic Legal Metrology and scoped FSSAI label rules are authoritative, and officer approval is mandatory for finalization and any external portal handoff.
 
-## Implemented inspection flow
+*Legal Metrology packaged-commodity compliance, evidence first.*
 
-```text
-Capture
-  → Image Quality Validation
-  → PaddleOCR
-  → Contextual Vision
-  → Evidence Reconciliation
-  → Applicability and Evidence Sufficiency
-  → Deterministic Regulatory Rules
-  → Officer Review
-  → Finalized Evidence-backed Report
+![React](https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)
+![Tailwind](https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
+![MinIO](https://img.shields.io/badge/MinIO-C72E49?style=for-the-badge&logo=minio&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker_Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![OpenCV](https://img.shields.io/badge/OpenCV-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini-Advisory_Only-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white)
+
+**[🗺️ Quest Map](#️-quest-map)** ·
+**[🚀 Quick Start](#-quick-start-3-steps)** ·
+**[🔬 Inspection Pipeline](#-the-inspection-pipeline)** ·
+**[🛡️ Safety Model](#️-decision--safety-model)** ·
+**[📚 Docs](#-documentation)**
+
+</div>
+
+---
+
+## 🗺️ Quest Map
+
+| Level | Section | What you'll learn |
+|:---:|---|---|
+| 🎯 1 | [Why DRISHTI?](#-why-drishti) | The problem and the idea |
+| 🔬 2 | [Inspection Pipeline](#-the-inspection-pipeline) | The 9-stage workflow |
+| 🏆 3 | [Capabilities Unlocked](#-capabilities-unlocked) | What is implemented today |
+| ⚖️ 4 | [Rule Outcomes](#️-rule-outcomes-the-scoreboard) | `PASS` / `FAIL` / `REVIEW_REQUIRED` / `NOT_APPLICABLE` |
+| 🛡️ 5 | [Decision & Safety Model](#️-decision--safety-model) | Why officers stay in control |
+| 🧰 6 | [Tech Inventory](#-tech-inventory) | The stack |
+| 🚀 7 | [Quick Start](#-quick-start-3-steps) | Run it with Docker |
+| 🧑‍💻 8 | [Local Development](#-local-development) | Frontend & backend dev |
+| 📁 9 | [Repository Guide](#-repository-guide) | Where things live |
+| 📚 10 | [Documentation](#-documentation) | Deep-dive docs |
+| ⚠️ 11 | [Legal Notice](#️-legal-notice) | Read before external use |
+
+---
+
+## 🎯 Why DRISHTI?
+
+Manual packaged-commodity inspection forces officers to read dense declarations across several package surfaces while applying product-specific regulatory requirements. It is slow, repetitive and easy to get wrong.
+
+**DRISHTI** turns captured package evidence into a **structured, traceable inspection workflow**, while keeping every legal decision **deterministic and officer-controlled**.
+
+It is an evidence-first packaged-commodity inspection and decision-support system for **Legal Metrology inspectors**. An authenticated officer can:
+
+> 📸 capture package surfaces → 🔍 assess image quality → 📝 extract visible declarations → 🤝 reconcile machine observations → ⚖️ apply deterministic regulatory rules → 🧾 review evidence → ✅ finalize an evidence-backed report
+
+> [!IMPORTANT]
+> **DRISHTI does not replace the inspecting officer.**
+> Gemini observations are *contextual and advisory* and never make a legal decision. PaddleOCR is the **sole OCR engine**. Deterministic Legal Metrology and scoped FSSAI label rules are **authoritative**. Officer approval is **mandatory** for finalization and for any external portal handoff.
+
+<!-- TODO: add a hero screenshot or GIF of the inspection flow -->
+<!-- ![DRISHTI demo](docs/assets/demo.gif) -->
+
+---
+
+## 🔬 The Inspection Pipeline
+
+```mermaid
+flowchart LR
+    A[📸 Capture] --> B[🖼️ Image Quality<br/>Validation]
+    B --> C[🔤 PaddleOCR]
+    C --> D[👁️ Contextual<br/>Vision]
+    D --> E[🤝 Evidence<br/>Reconciliation]
+    E --> F[📋 Applicability &<br/>Evidence Sufficiency]
+    F --> G[⚖️ Deterministic<br/>Regulatory Rules]
+    G --> H[🧑‍⚖️ Officer Review]
+    H --> I[🧾 Finalized<br/>Evidence-backed Report]
 ```
 
-The default capture plan requires FRONT and BACK photographs and permits additional package surfaces. `FRONT` identifies the camera perspective; it is not automatically the statutory principal display panel. Completing the capture plan completes the requested workflow, but does not prove that every possible declaration-bearing surface was inspected. The active plan therefore keeps `absence_evaluation_eligible=False`.
+<details>
+<summary><b>🕹️ Stage-by-stage breakdown (click to expand)</b></summary>
 
-## Current capabilities
+| Stage | Name | Role |
+|:---:|---|---|
+| 1 | **Capture** | Guided desktop and mobile capture, including rear-camera input on supported phones |
+| 2 | **Image Quality Validation** | Image decoding, file validation, SHA-256 integrity metadata, OpenCV quality checks |
+| 3 | **PaddleOCR** | Text detection and recognition with confidence and source coordinates |
+| 4 | **Contextual Vision** | Optional Gemini vision using a configured model and a constrained schema (advisory only) |
+| 5 | **Evidence Reconciliation** | Hybrid reconciliation with provider provenance, conflict review, and unsupported-inference blocking |
+| 6 | **Applicability & Sufficiency** | Decides which rules apply and whether the evidence is enough to evaluate them |
+| 7 | **Deterministic Rules** | Legal Metrology and scoped FSSAI label assessment |
+| 8 | **Officer Review** | Officer-confirmed package information and append-only declaration corrections |
+| 9 | **Finalized Report** | Immutable report snapshot with PDF, DOCX and evidence-package output |
 
-- Guided desktop and mobile capture, including rear-camera input on supported phones.
-- Image decoding, file validation, SHA-256 integrity metadata, and OpenCV quality checks.
-- PaddleOCR text detection and recognition with confidence and source coordinates.
-- Optional Gemini contextual vision using a configured model and a constrained schema.
-- Hybrid evidence reconciliation with provider provenance, conflict review, and unsupported-inference blocking.
-- Officer-confirmed package information and append-only declaration corrections.
-- Deterministic Legal Metrology and scoped FSSAI label assessment.
-- Explicit `PASS`, `FAIL`, `REVIEW_REQUIRED`, and `NOT_APPLICABLE` rule outcomes.
-- PostgreSQL-backed inspections, users, report snapshots, and approved legal-help corpus.
-- MinIO object storage with authenticated, inspection-authorized image retrieval.
-- Inspection dashboard, history, rule library, evidence views, and responsive government-portal UI.
-- Immutable finalized report snapshots with PDF, DOCX, and evidence-package output.
-- Grounded legal-provision help over an approved local corpus.
-- JWT authentication, Argon2id password hashing, Inspector/Admin roles, and inspection ownership controls.
+</details>
 
-## Decision and safety model
+<details>
+<summary><b>📸 Capture plan: what "complete" really means</b></summary>
 
-- A rule can pass only when its applicability, required evidence, and deterministic conditions are satisfied.
-- Missing or contradictory evidence produces review, not an invented value or unsupported legal absence.
-- A `FAIL` must be supported by rule-specific evidence and a legal reference.
-- `NOT_APPLICABLE` means the rule does not apply to the confirmed context; it is not a pass.
-- A finalized inspection is locked and auditable. Finalization is a workflow state, not a declaration that the product is compliant.
-- Provider failures are explicit. DRISHTI does not silently switch OCR engines, Gemini providers, or models, and it does not fabricate output.
+The default capture plan requires **FRONT** and **BACK** photographs and permits additional package surfaces.
 
-See [docs/6-absence-evaluation-safety.md](docs/6-absence-evaluation-safety.md) for the full absence-evaluation boundary.
+- `FRONT` identifies the **camera perspective**. It is *not* automatically the statutory principal display panel.
+- Completing the capture plan completes the *requested workflow*. It does **not** prove that every possible declaration-bearing surface was inspected.
+- The active plan therefore keeps `absence_evaluation_eligible=False`.
 
-## Technology
+See [`docs/6-absence-evaluation-safety.md`](docs/6-absence-evaluation-safety.md) for the full absence-evaluation boundary.
+
+</details>
+
+---
+
+## 🏆 Capabilities Unlocked
+
+All items below are implemented, as documented by the project.
+
+| | Achievement | Details |
+|:---:|---|---|
+| ✅ | **Guided Capture** | Desktop and mobile, with rear-camera input on supported phones |
+| ✅ | **Image Guardian** | Decoding, file validation, SHA-256 integrity metadata, OpenCV quality checks |
+| ✅ | **OCR Engine** | PaddleOCR detection and recognition with confidence and source coordinates |
+| ✅ | **Contextual Vision** | Optional Gemini, configured model, constrained schema |
+| ✅ | **Evidence Reconciler** | Provider provenance, conflict review, unsupported-inference blocking |
+| ✅ | **Officer-in-the-Loop** | Confirmed package info and append-only declaration corrections |
+| ✅ | **Rule Engine** | Deterministic Legal Metrology and scoped FSSAI label assessment |
+| ✅ | **Explicit Outcomes** | `PASS`, `FAIL`, `REVIEW_REQUIRED`, `NOT_APPLICABLE` |
+| ✅ | **Persistent Data** | PostgreSQL for inspections, users, report snapshots and the approved legal-help corpus |
+| ✅ | **Secure Evidence Storage** | MinIO with authenticated, inspection-authorized image retrieval |
+| ✅ | **Portal UI** | Dashboard, history, rule library, evidence views, responsive government-portal design |
+| ✅ | **Immutable Reports** | Finalized snapshots with PDF, DOCX and evidence-package output |
+| ✅ | **Legal Help** | Grounded provision help over an approved local corpus |
+| ✅ | **Access Control** | JWT auth, Argon2id password hashing, Inspector/Admin roles, ownership controls |
+
+---
+
+## ⚖️ Rule Outcomes: The Scoreboard
+
+| Outcome | Meaning |
+|:---:|---|
+| 🟢 `PASS` | Applicability, required evidence and deterministic conditions are all satisfied |
+| 🔴 `FAIL` | Backed by rule-specific evidence **and** a legal reference |
+| 🟡 `REVIEW_REQUIRED` | Evidence is missing or contradictory. No value is invented and no absence is assumed |
+| ⚪ `NOT_APPLICABLE` | The rule does not apply to the confirmed context. It is **not** a pass |
+
+---
+
+## 🛡️ Decision & Safety Model
+
+> **Rule of the game: the officer always has the final move.**
+
+- ✅ A rule can pass **only** when its applicability, required evidence and deterministic conditions are satisfied.
+- 🔎 Missing or contradictory evidence produces **review**, never an invented value or an unsupported legal absence.
+- 📜 A `FAIL` must be supported by **rule-specific evidence and a legal reference**.
+- ⚪ `NOT_APPLICABLE` means the rule does not apply to the confirmed context. It is not a pass.
+- 🔒 A finalized inspection is **locked and auditable**. Finalization is a workflow state, *not* a declaration that the product is compliant.
+- 🚨 Provider failures are **explicit**. DRISHTI does not silently switch OCR engines, Gemini providers or models, and it does not fabricate output.
+
+<details>
+<summary><b>🤖 Who is allowed to decide what?</b></summary>
+
+| Component | Role | Authority |
+|---|---|---|
+| **PaddleOCR** | Sole OCR engine | Text extraction |
+| **Gemini** | Contextual vision | 🟠 *Advisory only*, never a legal decision |
+| **Deterministic rules** | Legal Metrology + scoped FSSAI label rules | 🟢 *Authoritative* |
+| **Inspecting officer** | Reviews evidence, confirms context | 🟢 *Mandatory* for finalization and any external portal handoff |
+
+</details>
+
+---
+
+## 🧰 Tech Inventory
 
 | Layer | Implemented technology |
 |---|---|
-| Frontend | React 19, Vite, Tailwind CSS, Axios, Recharts, Lucide icons |
-| API | FastAPI, Pydantic, SQLAlchemy, Alembic |
-| OCR and image processing | PaddleOCR, PaddlePaddle, OpenCV |
-| Contextual vision | Google Gemini, configured as a non-authoritative provider |
-| Decision support | Deterministic Python Legal Metrology and scoped FSSAI label rules |
-| Data | PostgreSQL |
-| Object storage | MinIO |
-| Reports | ReportLab PDF, python-docx DOCX, evidence-package generation |
-| Authentication | JWT and Argon2id |
-| Local deployment | Docker Compose |
+| 🖥️ **Frontend** | React 19, Vite, Tailwind CSS, Axios, Recharts, Lucide icons |
+| ⚙️ **API** | FastAPI, Pydantic, SQLAlchemy, Alembic |
+| 🔤 **OCR & image processing** | PaddleOCR, PaddlePaddle, OpenCV |
+| 👁️ **Contextual vision** | Google Gemini (configured as a non-authoritative provider) |
+| ⚖️ **Decision support** | Deterministic Python Legal Metrology and scoped FSSAI label rules |
+| 🗄️ **Data** | PostgreSQL |
+| 📦 **Object storage** | MinIO |
+| 🧾 **Reports** | ReportLab (PDF), python-docx (DOCX), evidence-package generation |
+| 🔐 **Authentication** | JWT and Argon2id |
+| 🐳 **Local deployment** | Docker Compose |
 
-## Run with Docker Compose
+---
 
-Prerequisites:
+## 🚀 Quick Start (3 Steps)
 
-- Docker Desktop with Docker Compose
-- Available ports `3000`, `8000`, `5432`, `9000`, and `9001`
-- Project environment configured locally; never commit secrets
+**Prerequisites**
 
-From the repository root:
+- 🐳 Docker Desktop with Docker Compose
+- 🔌 Free ports: `3000`, `8000`, `5432`, `9000`, `9001`
+- 🔑 Project environment configured locally. **Never commit secrets.**
+
+**Step 1 · Clone**
+
+```bash
+git clone https://github.com/sudrshn06/DRISHTI.git
+cd DRISHTI
+```
+
+**Step 2 · Configure your environment locally** (see `backend/` for the settings it expects)
+
+**Step 3 · Launch**
 
 ```bash
 docker compose up -d --build
 ```
 
-Services:
+**🎮 Your game board**
 
 | Service | Address |
 |---|---|
-| Frontend | `http://localhost:3000` |
-| Backend API | `http://localhost:8000` |
-| API documentation | `http://localhost:8000/api/docs` |
-| Health check | `http://localhost:8000/api/health` |
-| PostgreSQL | `localhost:5432` |
-| MinIO API | `localhost:9000` |
-| MinIO console | `localhost:9001` |
+| 🖥️ Frontend | http://localhost:3000 |
+| ⚙️ Backend API | http://localhost:8000 |
+| 📖 API documentation | http://localhost:8000/api/docs |
+| ❤️ Health check | http://localhost:8000/api/health |
+| 🗄️ PostgreSQL | `localhost:5432` |
+| 📦 MinIO API | `localhost:9000` |
+| 🎛️ MinIO console | `localhost:9001` |
 
-The frontend derives its default API hostname from the page being viewed, which supports approved LAN development origins without hardcoding a single workstation address.
+> The frontend derives its default API hostname from the page being viewed. This supports approved LAN development origins without hardcoding a single workstation address.
 
-## Local development
+---
 
-Backend dependencies and database/environment settings are defined under `backend/`. Frontend commands are run from `frontend/`:
+## 🧑‍💻 Local Development
+
+Backend dependencies and database/environment settings are defined under `backend/`. Frontend commands run from `frontend/`:
 
 ```bash
 npm install
-npm run dev
-npm test
-npm run lint
-npm run build
+npm run dev     # start the dev server
+npm test        # run frontend tests
+npm run lint    # lint
+npm run build   # production build
 ```
 
-Backend tests use `pytest`; database, object-storage, or live-provider tests require their corresponding services and credentials. Service failures must be reported separately from code regressions.
+Backend tests use `pytest`. Database, object-storage or live-provider tests require their corresponding services and credentials. **Service failures must be reported separately from code regressions.**
 
-## Repository guide
+---
+
+## 📁 Repository Guide
 
 ```text
 DRISHTI/
@@ -134,16 +267,29 @@ DRISHTI/
 └── docker-compose.yml
 ```
 
-## Documentation
+---
 
-- [Product definition](docs/1-product.md)
-- [System architecture](docs/2-architecture.md)
-- [Engineering rules](docs/3-rules.md)
-- [Historical development plan](docs/4-phases.md)
-- [Current design system](docs/5-design.md)
-- [Absence-evaluation safety boundary](docs/6-absence-evaluation-safety.md)
+## 📚 Documentation
 
-## Legal notice
+| 📘 Doc | Topic |
+|---|---|
+| [Product definition](docs/1-product.md) | What DRISHTI is and why |
+| [System architecture](docs/2-architecture.md) | How the pieces fit together |
+| [Engineering rules](docs/3-rules.md) | Rules the codebase follows |
+| [Historical development plan](docs/4-phases.md) | How the project evolved |
+| [Current design system](docs/5-design.md) | UI and visual language |
+| [Absence-evaluation safety boundary](docs/6-absence-evaluation-safety.md) | When "not found" is allowed to mean "absent" |
 
-DRISHTI provides evidence-backed decision support. Its output is not, by itself, a statutory finding, legal opinion, complaint, or enforcement action. An authorized officer must review the captured evidence, confirmed context, applicable provisions, and deterministic findings before finalization or external use.
+---
 
+## ⚠️ Legal Notice
+
+DRISHTI provides **evidence-backed decision support**. Its output is not, by itself, a statutory finding, legal opinion, complaint or enforcement action. An authorized officer must review the captured evidence, confirmed context, applicable provisions and deterministic findings before finalization or external use.
+
+---
+
+<div align="center">
+
+
+
+</div>
