@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-19T18:16:27+05:30",
+  "title": "Design System: DRISHTI",
+  "extensions": {
+    "colorMeta": {
+      "authority-navy": {
+        "role": "primary",
+        "displayName": "Authority Navy",
+        "canonical": "#102a43"
+      },
+      "statutory-teal": {
+        "role": "secondary",
+        "displayName": "Statutory Teal",
+        "canonical": "#087f83"
+      }
+    },
+    "shadows": [
+      {
+        "name": "portal-shadow-soft",
+        "value": "0 8px 24px rgba(16, 42, 67, 0.06)",
+        "purpose": "Default .portal-card resting elevation"
+      },
+      {
+        "name": "drishti-shadow",
+        "value": "0 12px 30px rgba(16, 42, 67, 0.07)",
+        "purpose": "Elevated panels"
+      },
+      {
+        "name": "portal-shadow",
+        "value": "0 16px 40px rgba(16, 42, 67, 0.08)",
+        "purpose": "Popovers and prominent containers"
+      },
+      {
+        "name": "drishti-shadow-strong",
+        "value": "0 20px 48px rgba(16, 42, 67, 0.12)",
+        "purpose": "Modals and high-priority overlays"
+      }
+    ],
+    "motion": [
+      {
+        "name": "control-transition",
+        "value": "160ms ease",
+        "purpose": "Color, background, border, and shadow transitions on buttons and inputs"
+      },
+      {
+        "name": "portal-section-in",
+        "value": "220ms ease-out",
+        "purpose": "View entrance animation (.portal-view)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Portal Card",
+      "kind": "card",
+      "refersTo": "portal-card",
+      "description": "Softly lifted evidence or rule container with 1px border and 18px radius."
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Authoritative action button with 10px radius and teal focus-visible ring."
+    },
+    {
+      "name": "Form Input",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Standard form control with 10px radius and teal focus ring."
+    }
+  ]
+}
