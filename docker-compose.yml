@@ -49,6 +49,11 @@ services:
       - MINIO_BUCKET_NAME=${MINIO_BUCKET_NAME:-drishti-captures}
       - MINIO_SECURE=false
       - PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
+      - MAX_UPLOAD_SIZE_MB=${MAX_UPLOAD_SIZE_MB:-10}
+      - OCR_REQUESTS_PER_MINUTE=${OCR_REQUESTS_PER_MINUTE:-10}
+      - MAX_OCR_LINES=${MAX_OCR_LINES:-512}
+      - LOGIN_REQUESTS_PER_MINUTE=${LOGIN_REQUESTS_PER_MINUTE:-20}
+      - REGISTRATION_REQUESTS_PER_MINUTE=${REGISTRATION_REQUESTS_PER_MINUTE:-5}
       - GEMINI_ENABLED=${GEMINI_ENABLED:-false}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3-flash-preview}
@@ -60,8 +65,8 @@ services:
       - ADMIN_BOOTSTRAP_USERNAME=${ADMIN_BOOTSTRAP_USERNAME:-admin_example}
       - ADMIN_BOOTSTRAP_PASSWORD=${ADMIN_BOOTSTRAP_PASSWORD:-admin_example_secret_pass}
       - ADMIN_BOOTSTRAP_EMAIL=${ADMIN_BOOTSTRAP_EMAIL:-admin@drishti.local}
-      - APP_ENV=development
-      - APP_DEBUG=true
+      - APP_ENV=${APP_ENV:-development}
+      - APP_DEBUG=${APP_DEBUG:-false}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:

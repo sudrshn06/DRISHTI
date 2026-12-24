@@ -128,16 +128,16 @@ def get_authorized_inspection(
     """
     from app.api.routes.inspections import _get_or_load_session
 
-    session = _get_or_load_session(inspection_id, db)
-    if not session:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Inspection not found")
-
     if not current_user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required to access this inspection.",
             headers={"WWW-Authenticate": "Bearer"}
         )
+
+    session = _get_or_load_session(inspection_id, db)
+    if not session:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Inspection not found")
 
     if session.created_by_user_id:
         if current_user.role != "ADMIN" and session.created_by_user_id != current_user.user_id:

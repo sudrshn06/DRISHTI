@@ -938,6 +938,9 @@ def generate_docx_report(report: InspectionReportSnapshot) -> bytes:
         [("Alcohol Context:", True), (_format_context_value(ctx.alcohol_context), False), ("", False), ("", False)]
     ]
 
+    for label, answer in ctx.food_answers():
+        ctx_table.add_row()
+        ctx_rows.append([(label, True), (answer, False), ("", False), ("", False)])
     for r_idx, row_data in enumerate(ctx_rows):
         row = ctx_table.rows[r_idx]
         for c_idx, (text_val, is_bold) in enumerate(row_data):

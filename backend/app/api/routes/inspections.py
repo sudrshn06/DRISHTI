@@ -11,11 +11,13 @@ from app.repositories.inspection_repository import InspectionRepository
 from app.services.storage_adapter import default_storage_adapter
 from app.schemas.inspection import (
     CapturePlan, CaptureViewRequirement, CaptureRecord, InspectionSession, RequiredContext,
-    ClarificationQuestion, ClarificationOption
+    ClarificationQuestion, ClarificationOption, FoodContext
 )
 from app.schemas.ocr import EvidenceItem
 from collections import defaultdict
-from app.services.image_validator import validate_and_decode_image
+from app.services.image_validator import validate_and_decode_image, upload_limit
+from app.core.rate_limit import check_ocr_rate_limit, check_ocr_workload
+from starlette.concurrency import run_in_threadpool
 from app.services.ocr_engine import analyze_image
 from app.services.candidate_extractor import extract_candidates
 from app.services.image_quality import assess_image_quality
@@ -69,6 +71,11 @@ _default_plan = CapturePlan(
         CaptureViewRequirement(view_id="SIDE_RIGHT", display_name="Side Right", required=False),
         CaptureViewRequirement(view_id="TOP", display_name="Top", required=False),
         CaptureViewRequirement(view_id="BOTTOM", display_name="Bottom", required=False),
+        CaptureViewRequirement(view_id="SEAM", display_name="Seam or fold", required=False),
+        CaptureViewRequirement(view_id="WRAP", display_name="Wraparound label", required=False),
+        CaptureViewRequirement(view_id="INSERT", display_name="Insert", required=False),
+        CaptureViewRequirement(view_id="TAG", display_name="Tag", required=False),
+        CaptureViewRequirement(view_id="COMPONENT", display_name="Individual component", required=False),
     ],
     absence_evaluation_eligible=False
 )
@@ -511,7 +518,8 @@ async def upload_capture(
     view_id: str = Form(...),
     image: UploadFile = File(...),
     session: InspectionSession = Depends(_current_edit),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    _capacity: None = Depends(check_ocr_rate_limit),
 ):
     WorkflowService.assert_not_finalized(session)
     plan = _capture_plans.get(session.capture_plan_id, _default_plan)
@@ -521,18 +529,18 @@ async def upload_capture(
         raise HTTPException(status_code=400, detail=f"Invalid view_id. Must be one of {valid_view_ids}")
 
     # 1. Image Validation & Decode
-    decoded_image, sha256_hash = validate_and_decode_image(image)
+    decoded_image, sha256_hash = await run_in_threadpool(validate_and_decode_image, image)
     
     # Store raw bytes for immutable evidence lookup
-    image.file.seek(0)
-    raw_image_bytes = image.file.read()
+    await image.seek(0)
+    raw_image_bytes = await image.read(upload_limit() + 1)
     
     # 2. Image Quality Assessment
-    quality_assessment = assess_image_quality(decoded_image)
+    quality_assessment = await run_in_threadpool(assess_image_quality, decoded_image)
     
     # 3. OCR Execution
     try:
-        ocr_lines = analyze_image(decoded_image)
+        ocr_lines = await run_in_threadpool(analyze_image, decoded_image)
         pipeline_status = "COMPLETED"
         if not ocr_lines:
             pipeline_status = "OCR_SUCCESS_NO_TEXT"
@@ -547,15 +555,16 @@ async def upload_capture(
         ocr_lines = []
         pipeline_status = "FAILED"
     
+    check_ocr_workload(ocr_lines)
     # 4. Generate Identifiers & Extension-Neutral Deterministic Object Key
     capture_id = str(uuid.uuid4())
     image_id = str(uuid.uuid4()) # For legacy EvidenceItem schema
-    media_type = image.content_type or "image/jpeg"
+    media_type = "image/png" if raw_image_bytes.startswith(b"\x89PNG") else "image/jpeg"
     object_key = f"inspections/{inspection_id}/captures/{capture_id}/source"
     
     # Persist raw bytes in MinIO object storage (single physical object)
     try:
-        durable_storage = default_storage_adapter.store(
+        durable_storage = await run_in_threadpool(default_storage_adapter.store,
             key=object_key,
             sha256_hash=sha256_hash,
             data=raw_image_bytes,
@@ -603,7 +612,8 @@ async def upload_capture(
     )
     
     # 5.3 Visual Assessment remains anchored only to OCR polygons.
-    visual_assessment = assess_capture_visuals(
+    visual_assessment = await run_in_threadpool(
+        assess_capture_visuals,
         capture_id=capture_id,
         view_id=view_id,
         image_width=decoded_image.shape[1],
@@ -611,6 +621,7 @@ async def upload_capture(
         ocr_lines=ocr_lines,
         field_candidates=paddle_candidates,
         evidence_map=evidence_map,
+        source_image=decoded_image,
         quality_assessment=quality_assessment
     )
     
@@ -948,6 +959,7 @@ def _update_session_compliance(session: InspectionSession):
         if session.regulatory_product_class == "FOOD":
             from app.services.fssai_compliance_service import evaluate_fssai_compliance
             session.food_label_evaluations = evaluate_fssai_compliance(
+                **session.food_context.model_dump(),
                 candidates=legal_candidates,
                 validity_candidates=validation_candidates,
                 reference_date=reference_date_obj,
@@ -1025,6 +1037,7 @@ async def dismiss_clarification(
 from pydantic import BaseModel
 
 class UpdateContextRequest(BaseModel):
+    food_context: Optional[FoodContext] = None
     product_origin: Optional[str] = None
     regulatory_product_class: Optional[str] = None
     date_regulatory_regime: Optional[str] = None
@@ -1050,6 +1063,16 @@ async def update_inspection_context(
             session.dismissed_clarifications.append(request.dismiss_question_id)
             
     # Update explicitly provided fields
+    category = (session.regulatory_product_class if request.regulatory_product_class is None
+                else request.regulatory_product_class)
+    if request.food_context is not None and category != "FOOD":
+        raise HTTPException(422, "Food context requires a food inspection.")
+    if category != "FOOD":
+        session.food_context = FoodContext()
+    elif request.food_context is not None:
+        session.food_context = session.food_context.model_copy(
+            update=request.food_context.model_dump(exclude_unset=True)
+        )
     if request.product_origin is not None:
         session.product_origin = request.product_origin
     if request.regulatory_product_class is not None:

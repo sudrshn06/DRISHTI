@@ -811,6 +811,9 @@ def generate_pdf_report(report: InspectionReportSnapshot) -> bytes:
         ]
     ]
 
+    for label, answer in ctx.food_answers():
+        ctx_data.append([Paragraph(f"<b>{label}</b>", table_cell_style),
+                         Paragraph(answer, table_cell_style), "", ""])
     ctx_table = Table(ctx_data, colWidths=[100, 170, 100, 170])
     ctx_table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#F8FAFC')),

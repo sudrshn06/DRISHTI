@@ -82,4 +82,4 @@ def decode_access_token(token: str) -> Dict[str, Any]:
         raise ValueError("JWT_SECRET_KEY is not configured in settings/environment.")
 
     algorithm = settings.jwt_algorithm or "HS256"
-    return jwt.decode(token, secret, algorithms=[algorithm])
+    return jwt.decode(token, secret, algorithms=[algorithm], options={"require": ["exp", "sub"]})

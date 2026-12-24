@@ -15,6 +15,7 @@ engine = create_engine(
     settings.database_url,
     pool_pre_ping=True,  # verify connection before use
     echo=settings.app_debug,
+    hide_parameters=True,
 )
 
 SessionLocal = sessionmaker(

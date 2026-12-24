@@ -4,6 +4,7 @@ from app.schemas.compliance import RuleDefinition
 from app.schemas.ocr import FieldCandidate
 from app.schemas.applicability import ApplicabilityStatus, ApplicabilityDecision
 from decimal import Decimal
+from math import isfinite
 
 def get_legal_denominator_quantity(qty_value: float, qty_unit: str):
     """
@@ -319,7 +320,9 @@ def evaluate_applicability(
                 qty_val = getattr(net_cand.normalized_value, "value", None)
                 qty_unit = getattr(net_cand.normalized_value, "unit", None)
                 
-                if mrp_val is None or qty_val is None or not qty_unit:
+                if (mrp_val is None or qty_val is None or not qty_unit
+                        or not isfinite(mrp_val) or not isfinite(qty_val)
+                        or mrp_val <= 0 or qty_val <= 0):
                     decisions[rule.rule_id] = ApplicabilityDecision(
                         rule_id=rule.rule_id,
                         status=ApplicabilityStatus.REVIEW_REQUIRED,

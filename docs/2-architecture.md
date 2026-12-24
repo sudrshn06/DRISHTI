@@ -128,6 +128,18 @@ This list describes route families, not a separate public integration contract. 
 
 ## 5. Image validation, quality, and OCR
 
+### Upload and workload controls
+
+Both image endpoints enforce a default 10 MiB file ceiling (`MAX_UPLOAD_SIZE_MB`, configurable from 1 through 32). A 64 KiB allowance covers multipart framing and fields. Other write requests have a 64 KiB total limit. The server checks declared length and counts incoming bytes with a 60-second body deadline. The deadline does not interrupt inference. Four image requests can be in progress per worker, including requests receiving data.
+
+Only single-frame JPEG and PNG files are accepted. Missing or generic MIME metadata is resolved from the image signature. Explicit mismatches are rejected. Header dimensions are checked before raster decoding and again afterwards. The maximum is 20 million pixels and 16,384 pixels per side. Original bytes remain the evidence source.
+
+One authenticated scan at a time per process may decode, run OCR and finish capture processing. Busy requests receive 503 with a five-second retry hint. A result over `MAX_OCR_LINES` (default 512) or 65,536 text characters is rejected before further extraction, storage or provider use. No partial evidence is accepted. This ceiling bounds downstream work, not the time spent inside the OCR model.
+
+Sliding 60-second windows default to 10 scans per authenticated user across both routes, 20 sign-in attempts per client IP and five registrations per client IP. Configure `OCR_REQUESTS_PER_MINUTE`, `LOGIN_REQUESTS_PER_MINUTE` and `REGISTRATION_REQUESTS_PER_MINUTE`. An exhausted quota returns 429 with a 60-second retry hint. Windows are in memory and restart with each worker. Multiple workers or replicas require shared edge controls for a deployment-wide limit. Configure the ASGI server to trust forwarding headers only from known proxies.
+
+Set `APP_ENV=production` in deployment. This mode disables SQL debugging and refuses empty, short or shipped example JWT signing keys. Use a private random signing key of at least 32 bytes. SQL bind parameters are hidden in all modes. Existing access tokens require subject and expiry claims.
+
 The upload path validates accepted content, file size, image decoding, dimensions, and integrity. OpenCV produces quality observations used to reject unusable content or require review where image conditions undermine reliable extraction.
 
 PaddleOCR is the sole OCR engine. Its output includes recognized text, confidence, and coordinates tied to the source capture. Empty or low-confidence OCR is represented explicitly; DRISHTI does not silently invoke Tesseract, EasyOCR, a cloud OCR service, or hidden text reconstruction.
@@ -137,6 +149,12 @@ OpenCV and OCR observations support evidence handling. They do not independently
 The v2 preprocessing policy uses an isolated image copy up to 1800 pixels on the longest side. Recognition polygons are mapped back to source coordinates. Detection-only polygons are accepted for legacy output only when the counts match. Invalid or unaligned observations cannot supply evidence.
 
 An empty result or at least half the lines below 0.80 confidence triggers at most one additional PaddleOCR pass. Dark or low-contrast images receive local contrast enhancement. Other images receive mild sharpening. If the first pass has usable lines, the second can improve weak scores only for matching text with at least 70% polygon intersection over union. It cannot replace a different reading. If the first pass is empty, aligned recovery observations can be used. These thresholds are operational safeguards pending annotated benchmarking.
+
+### Surface and declaration review
+
+Front and back remain required. Sides, ends, seams, wraparound labels, inserts, tags and individual components are optional. Repeated photographs retain distinct capture IDs. The viewer uses capture IDs to pair each saved image with its overlay. Identical file hashes across views prompt review but cannot establish whether two different photographs show the same panel.
+
+For new captures, each sufficiently large OCR quadrilateral is sampled in source coordinates. The lowest 95th–5th percentile grayscale span across a declaration's measured regions is recorded with its endpoints. A span below 24 on the 0–255 scale prompts manual review. Uniform areas and sparse print can also trigger this heuristic. It does not measure physical type size, prove glare or establish a legal violation. Existing stored assessments need no migration. Completing the photo checklist never enables absence evaluation for this plan.
 
 ## 6. Contextual vision and structured output
 
@@ -174,6 +192,14 @@ This is evidence reconciliation, not AI voting. Deterministic rule services cons
 Applicability determines whether a rule belongs to the confirmed inspection context. Evidence sufficiency determines whether the captures and supporting observations can sustain that rule's evaluation. These are separate from capture-workflow completeness.
 
 The deterministic services implement Legal Metrology checks and a scoped set of food-label checks, including supported ingredients, nutrition, veg/non-veg, licence, allergen, and related declarations. Visual presentation rules are conservative: a FRONT image is not automatically a principal display panel, and pixel measurements do not establish physical size without calibration.
+
+### Officer food context and unit-price checks
+
+For FOOD inspections, the context editor records single-ingredient status, food-category nutrition exemption, package-area nutrition exemption and vegetarian/non-vegetarian mark exemption. Each answer is yes, no or unknown. Unknown answers do not grant an exemption. Check the applicable provision and the outer package before confirming a small-package exemption. This control only scopes nutrition. It does not suppress licence format checks or establish package area from a photograph. See [FSSAI Labelling and Display Regulations, sections 5 and 8](https://stg-old.fssai.gov.in/upload/uploadfiles/files/Comp_Labelling%20Display_Version%20VIII_09_09_2025.pdf).
+
+Apply Alembic revision `20261224_food_context` before deploying the backend. Existing rows without answers load as unknown. Partial updates preserve omitted answers, explicit null clears one answer and leaving FOOD clears the set. Changes invalidate the current review and preview. Confirmed answers travel with new report snapshots and the reproducibility record. Evaluation version v4 distinguishes the new assessment basis.
+
+For applicable [LMPC Rule 6(11)](https://consumeraffairs.gov.in/public/upload/files/GSR226_1732871458.pdf) comparisons, the system checks the printed basis and compares the unit amount against MRP divided by the normalized quantity. Decimal rounding uses two places with ties rounded up for screening. A price discrepancy or non-single basis calls for officer review. Neither creates an automatic price-arithmetic violation. The existing rule for a clearly incompatible unit remains separate.
 
 Per-rule results are:
 

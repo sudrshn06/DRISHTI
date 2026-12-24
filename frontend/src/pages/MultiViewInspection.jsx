@@ -1,4 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
+import { captureCoverage } from '../services/captureCoverage';
+import InspectionDialog from '../components/inspection/InspectionDialog';
+import InspectionContextEditor from '../components/inspection/InspectionContextEditor';
+import InspectionProgress from '../components/inspection/InspectionProgress';
+import { foodQuestions } from '../services/foodContext';
 import {
   Camera, CheckCircle2, AlertCircle, RefreshCw, Layers,
   ChevronDown, ChevronRight, HelpCircle, Lock, FileText, Download,
@@ -65,6 +70,12 @@ const translateEnum = (val) => {
 };
 
 const getOfficerError = (err, fallback) => {
+  const code = err?.response?.data?.error?.code;
+  if (code === 'OCR_BUSY' || code === 'UPLOAD_BUSY') return 'Photograph processing is busy. Wait a few seconds, then retry.';
+  if (code === 'RATE_LIMIT_EXCEEDED') return 'Request limit reached. Wait one minute before retrying.';
+  if (code === 'OCR_WORKLOAD_EXCEEDED') return 'Too much text in one photograph. Capture the label in separate panels.';
+  if (code === 'IMAGE_TOO_LARGE' || code === 'IMAGE_DIMENSIONS_TOO_LARGE') return 'Photograph exceeds the size limit. Choose a smaller original or retake at a lower resolution.';
+  if (code === 'INVALID_FILE_TYPE' || code === 'INVALID_IMAGE') return 'Choose a valid JPEG or PNG photograph.';
   const detail = err?.response?.data?.detail;
   if (typeof detail === 'string' && !/schema|json|ocr|gemini|database|sql|api/i.test(detail)) {
     return detail;
@@ -102,6 +113,7 @@ const MultiViewInspection = ({
   const [imageLoadStates, setImageLoadStates] = useState({});
   const imageUrlsRef = useRef({});
   const [activeViewId, setActiveViewId] = useState('FRONT');
+  const [sourceId, setSourceId] = useState(null);
   const [selectedEvidenceIds, setSelectedEvidenceIds] = useState([]);
   const [selectedFinding, setSelectedFinding] = useState(null);
   const [selectedFieldName, setSelectedFieldName] = useState(null);
@@ -316,7 +328,8 @@ const MultiViewInspection = ({
     try {
       const result = await uploadCapture(session.inspection_id, viewId, file, session.revision);
       
-      const newCapture = result.captures?.filter(c => c.view_id === viewId).slice(-1)[0];
+      const previousIds = new Set(session.captures.map(c => c.capture_id));
+      const newCapture = result.captures?.find(c => c.view_id === viewId && !previousIds.has(c.capture_id));
       if (newCapture) {
         setImageUrls((current) => {
           const next = { ...current, [viewId]: localUrl, [newCapture.capture_id]: localUrl };
@@ -326,7 +339,7 @@ const MultiViewInspection = ({
         setImageLoadStates((current) => ({ ...current, [newCapture.capture_id]: 'loaded' }));
       }
       
-      setActiveViewId(viewId);
+      handleSelectEvidence([], newCapture?.capture_id, viewId);
       setSession(result);
       setPendingUploads((current) => {
         const next = { ...current };
@@ -363,6 +376,7 @@ const MultiViewInspection = ({
   };
 
   const handleSelectEvidence = (evidenceIds, captureId, viewId, finding = null, fieldName = null) => {
+    setSourceId(captureId || null);
     setSelectedEvidenceIds(evidenceIds || []);
     setSelectedFinding(finding);
     setSelectedFieldName(fieldName);
@@ -424,7 +438,7 @@ const MultiViewInspection = ({
     const captureId = candidate.capture_ids?.[0];
     const capture = session.captures?.find((item) => item.capture_id === captureId);
     const viewId = capture?.view_id || activeViewId;
-    setActiveViewId(viewId);
+    handleSelectEvidence(candidate.evidence_ids, captureId, viewId, null, candidate.field);
     setCorrectionError('');
     const producingOverride = [...(session.officer_declaration_overrides || [])]
       .reverse()
@@ -484,14 +498,15 @@ const MultiViewInspection = ({
           {error && (
             <div className="mb-6 p-4 bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-lg flex items-start gap-3 text-sm">
               <AlertCircle className="w-5 h-5 shrink-0" />
-              <p>{error}</p>
+              <p role="alert">{error}</p>
             </div>
           )}
 
           <form onSubmit={handleStart} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Reference Date</label>
+              <label htmlFor="reference-date" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Reference Date</label>
               <input
+                id="reference-date"
                 type="date"
                 required
                 value={formData.reference_date}
@@ -523,6 +538,7 @@ const MultiViewInspection = ({
     requiredViews.some(rv => rv.view_id === c.view_id)
   );
   const uniqueCapturedRequired = new Set(capturedRequiredViews.map(c => c.view_id)).size;
+  const coverageWarnings = captureCoverage(activePlan?.views ?? [], session.captures);
 
   const isFinalized = session.lifecycle_status === 'FINALIZED';
   const hasCaptures = session.captures && session.captures.length > 0;
@@ -573,9 +589,12 @@ const MultiViewInspection = ({
   const advisoryReviewCount = reviewCount + visualReviewCount;
   const firstPendingViewId = Object.keys(pendingUploads)[0] || null;
   const scrollToWorkflowSection = (sectionId) => {
-    document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const section = document.getElementById(sectionId);
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView({ block: 'start' });
   };
   const openFinalizeDialog = () => {
+    setError('');
     setReportApproved(false);
     setShowFinalizeModal(true);
   };
@@ -655,28 +674,7 @@ const MultiViewInspection = ({
           </div>
         </div>
 
-        {/* Process Progress Indicator */}
-        <div className="flex gap-2 overflow-x-auto border-t border-slate-100 pt-4 text-xs dark:border-slate-700/60 sm:grid sm:grid-cols-6">
-          {steps.map((st) => (
-            <div
-              key={st.id}
-              className={`min-w-28 p-2.5 rounded-lg border flex items-center gap-2 transition-all duration-300 ${
-                st.done
-                  ? 'border-emerald-200 bg-emerald-50/40 dark:bg-emerald-950/15 text-emerald-700 dark:text-emerald-300 font-medium'
-                  : st.active
-                  ? 'border-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 font-semibold shadow-sm ring-1 ring-indigo-500/20'
-                  : 'border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 bg-slate-50/40 dark:bg-slate-900/10'
-              }`}
-            >
-              {st.done ? (
-                <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-              ) : (
-                <div className={`w-3 h-3 rounded-full border shrink-0 transition-colors duration-300 ${st.active ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300 dark:border-slate-600'}`} />
-              )}
-              <span className="truncate tracking-wide">{st.label}</span>
-            </div>
-          ))}
-        </div>
+        <InspectionProgress steps={steps} />
       </header>
 
       {/* Finalized Actions Panel */}
@@ -818,12 +816,12 @@ const MultiViewInspection = ({
       {error && (
         <div className="p-4 bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-xl border border-rose-200 dark:border-rose-800 flex items-start gap-3 text-xs">
           <AlertCircle className="w-5 h-5 shrink-0" />
-          <p>{error}</p>
+          <p role="alert">{error}</p>
         </div>
       )}
 
       {/* Main Two-Column Workflow Workspace */}
-      <div id="package-photo-section" className="inspection-workspace-grid">
+      <div id="package-photo-section" tabIndex={-1} className="inspection-workspace-grid">
         
         {/* Desktop left column: package photographs, legal assessment and officer context */}
         <div className="inspection-workspace-column">
@@ -833,14 +831,15 @@ const MultiViewInspection = ({
             views={activePlan?.views || []}
             captures={session.captures || []}
             activeViewId={activeViewId}
-            onSelectView={setActiveViewId}
+            sourceId={sourceId}
+            onSelectView={(id) => handleSelectEvidence([], null, id)}
             selectedEvidenceIds={selectedEvidenceIds}
             selectedFinding={selectedFinding}
             selectedFieldName={selectedFieldName}
             imageUrls={imageUrls}
             imageLoadStates={imageLoadStates}
             onRetryImage={(capture) => loadStoredCaptureImage(session.inspection_id, capture)}
-            onUploadCapture={handleUpload}
+            onUploadCapture={isFinalized ? null : handleUpload}
             isUploading={uploadingView !== null}
             onSelectEvidence={handleSelectEvidence}
           />
@@ -865,7 +864,7 @@ const MultiViewInspection = ({
                     type="button"
                     onClick={() => {
                       const nextMissing = requiredViews.find(v => !session.captures.some(c => c.view_id === v.view_id));
-                      if (nextMissing) setActiveViewId(nextMissing.view_id);
+                      if (nextMissing) handleSelectEvidence([], null, nextMissing.view_id);
                     }}
                     className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded text-[11px] shrink-0 cursor-pointer shadow-sm"
                   >
@@ -883,6 +882,19 @@ const MultiViewInspection = ({
               ></div>
             </div>
 
+            {!isFinalized && <p className="mb-3 text-xs leading-5">Check the sides, ends and folds for more declarations. Rotate curved packs for overlapping views and photograph each labelled insert, tag or component separately.</p>}
+            {coverageWarnings.length > 0 && (
+              <section aria-label="Photograph review" aria-live="polite" className="mb-4 rounded-lg border border-amber-300 p-3 text-xs leading-5">
+                <h3 className="font-semibold">Check photograph coverage</h3>
+                <ul className="my-1 space-y-1">
+                  {coverageWarnings.map(({ view, issues }) => (
+                    <li key={view.view_id}><strong>{view.display_name}</strong> — {issues.join(' ')}</li>
+                  ))}
+                </ul>
+                {!isFinalized && <p>Use the camera control for the affected side to add a clear, separate photograph.</p>}
+                <p>These checks do not establish that a declaration is missing.</p>
+              </section>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {activePlan?.views.map(view => {
                 const capturesForView = session.captures.filter(c => c.view_id === view.view_id);
@@ -892,7 +904,6 @@ const MultiViewInspection = ({
                 return (
                   <div
                     key={view.view_id}
-                    onClick={() => setActiveViewId(view.view_id)}
                     className={`border rounded-xl p-3.5 cursor-pointer transition-all ${
                       isCurrentActive
                         ? 'border-indigo-500 ring-2 ring-indigo-500/20 bg-indigo-50/20 dark:bg-indigo-950/20'
@@ -901,7 +912,7 @@ const MultiViewInspection = ({
                         : 'border-dashed border-slate-300 dark:border-slate-700'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         {latestCapture ? (
                           <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
@@ -910,13 +921,16 @@ const MultiViewInspection = ({
                         )}
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-semibold text-xs text-slate-800 dark:text-slate-200 truncate">{view.display_name}</span>
+                            <button type="button" aria-pressed={isCurrentActive} className="min-h-11 text-left text-xs font-semibold"
+                              onClick={() => { handleSelectEvidence([], null, view.view_id); scrollToWorkflowSection('source-photograph'); }}>
+                              {view.display_name}
+                            </button>
                             {!view.required && <span className="text-[10px] bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 px-1.5 py-0.2 rounded-full">Opt</span>}
                           </div>
                         </div>
                       </div>
                       
-                      <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex flex-wrap items-center gap-2">
                         {pendingUploads[view.view_id] && (
                           <button
                             type="button"
@@ -944,7 +958,8 @@ const MultiViewInspection = ({
                               type="file"
                               accept="image/*"
                               capture="environment"
-                              className="hidden"
+                              aria-label={`Take photograph — ${view.display_name}`}
+                              className="sr-only"
                               onChange={(event) => handleFileSelection(view.view_id, event)}
                               disabled={uploadingView === view.view_id || isFinalized}
                             />
@@ -963,7 +978,7 @@ const MultiViewInspection = ({
 
             {/* Inspection Analysis Header & Clarification Box */}
             <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-5">
-              <div className="flex items-center justify-between gap-3 mb-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
                 <div className="flex items-center gap-3">
                   <div className="p-2 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-lg">
                     <Layers size={18} />
@@ -1048,6 +1063,7 @@ const MultiViewInspection = ({
               
               <div className="mt-4 border-t border-slate-100 dark:border-slate-700 pt-3">
                 <button 
+                  aria-expanded={advancedOpen}
                   onClick={() => setAdvancedOpen(!advancedOpen)}
                   className="flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 transition-colors"
                 >
@@ -1067,6 +1083,9 @@ const MultiViewInspection = ({
                       ['Electronic status', session.is_electronic],
                       ['Package structure', session.package_structure],
                       ['Alcohol context', session.alcohol_context],
+                      ...(session.regulatory_product_class === 'FOOD' ? foodQuestions.map(([key, label]) =>
+                        [label, session.food_context?.[key] == null ? 'UNKNOWN' : session.food_context[key] ? 'YES' : 'NO']
+                      ) : []),
                     ].map(([label, value]) => (
                       <div key={label} className="bg-white p-3">
                         <dt className="text-[11px] font-semibold text-slate-500">{label}</dt>
@@ -1084,104 +1103,7 @@ const MultiViewInspection = ({
                   )}
                   </div>
                 ) : (
-                  <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">Officer-provided Product Origin Classification</label>
-                      <select 
-                        value={session.product_origin} 
-                        disabled={isFinalized}
-                        onChange={(e) => handleUpdateContext({ product_origin: e.target.value })}
-                        className="w-full px-2 py-1 bg-white dark:bg-slate-800 border rounded text-xs disabled:opacity-60"
-                      >
-                        <option value="DOMESTIC">Domestic Product</option>
-                        <option value="IMPORTED">Imported Product</option>
-                        <option value="UNKNOWN">Not Specified (Unknown)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">Regulatory Category</label>
-                      <select 
-                        value={session.regulatory_product_class} 
-                        disabled={isFinalized}
-                        onChange={(e) => handleUpdateContext({ regulatory_product_class: e.target.value })}
-                        className="w-full px-2 py-1 bg-white dark:bg-slate-800 border rounded text-xs disabled:opacity-60"
-                      >
-                        <option value="FOOD">Food Product</option>
-                        <option value="NON_FOOD">Non-Food Product</option>
-                        <option value="UNKNOWN">Not Specified (Unknown)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">Date Regulatory Regime</label>
-                      <select 
-                        value={session.date_regulatory_regime} 
-                        disabled={isFinalized}
-                        onChange={(e) => handleUpdateContext({ date_regulatory_regime: e.target.value })}
-                        className="w-full px-2 py-1 bg-white dark:bg-slate-800 border rounded text-xs disabled:opacity-60"
-                      >
-                        <option value="GENERAL">General</option>
-                        <option value="FOOD">Food</option>
-                        <option value="CERTIFIED_SEED">Certified Seed</option>
-                        <option value="COSMETIC">Cosmetic</option>
-                        <option value="UNKNOWN">Not Specified (Unknown)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">Date Exemption Context</label>
-                      <select 
-                        value={session.date_package_exemption} 
-                        disabled={isFinalized}
-                        onChange={(e) => handleUpdateContext({ date_package_exemption: e.target.value })}
-                        className="w-full px-2 py-1 bg-white dark:bg-slate-800 border rounded text-xs disabled:opacity-60"
-                      >
-                        <option value="NONE">None</option>
-                        <option value="BIDI_OR_INCENSE">Bidi or Incense</option>
-                        <option value="PSU_DOMESTIC_LPG_14_2_OR_5KG">PSU Domestic LPG (14.2kg or 5kg)</option>
-                        <option value="UNKNOWN">Not Specified (Unknown)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">Is Electronic</label>
-                      <select 
-                        value={session.is_electronic} 
-                        disabled={isFinalized}
-                        onChange={(e) => handleUpdateContext({ is_electronic: e.target.value })}
-                        className="w-full px-2 py-1 bg-white dark:bg-slate-800 border rounded text-xs disabled:opacity-60"
-                      >
-                        <option value="ELECTRONIC">Electronic</option>
-                        <option value="NON_ELECTRONIC">Non-Electronic</option>
-                        <option value="UNKNOWN">Not Specified (Unknown)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">Package Structure</label>
-                      <select 
-                        value={session.package_structure} 
-                        disabled={isFinalized}
-                        onChange={(e) => handleUpdateContext({ package_structure: e.target.value })}
-                        className="w-full px-2 py-1 bg-white dark:bg-slate-800 border rounded text-xs disabled:opacity-60"
-                      >
-                        <option value="SINGLE">Single Package</option>
-                        <option value="COMBINATION">Combination Package</option>
-                        <option value="GROUP">Group Package</option>
-                        <option value="MULTI_PIECE">Multi-Piece Package</option>
-                        <option value="UNKNOWN">Not Specified (Unknown)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">Alcohol Context</label>
-                      <select 
-                        value={session.alcohol_context} 
-                        disabled={isFinalized}
-                        onChange={(e) => handleUpdateContext({ alcohol_context: e.target.value })}
-                        className="w-full px-2 py-1 bg-white dark:bg-slate-800 border rounded text-xs disabled:opacity-60"
-                      >
-                        <option value="ALCOHOLIC">Alcoholic</option>
-                        <option value="NON_ALCOHOLIC">Non-Alcoholic</option>
-                        <option value="UNKNOWN">Not Specified (Unknown)</option>
-                      </select>
-                    </div>
-                  </div>
+                  <InspectionContextEditor session={session} saving={contextUpdating} onChange={handleUpdateContext} />
                 ))}
               </div>
             </div>
@@ -1192,10 +1114,15 @@ const MultiViewInspection = ({
         <div className="inspection-workspace-column">
           
           {hasAnalysis && (
-            <div id="package-information-section" className="workspace-package-information scroll-mt-24">
+            <div id="package-information-section" tabIndex={-1} className="workspace-package-information scroll-mt-24">
               <PackageInformationCard
                 session={session}
                 review={session.package_information_review}
+                views={activePlan?.views}
+                onLocate={(ids, captureId, viewId, field) => {
+                  handleSelectEvidence(ids, captureId, viewId, null, field);
+                  scrollToWorkflowSection('source-photograph');
+                }}
                 savingReview={reviewSaving}
                 onReviewed={handleConfirmPackageInformation}
                 onCorrect={handleCorrectCandidate}
@@ -1215,7 +1142,10 @@ const MultiViewInspection = ({
                 ruleEvaluations={session.rule_evaluations || []}
                 aggregatedCandidates={session.aggregated_candidates || []}
                 captures={session.captures || []}
-                onSelectEvidence={handleSelectEvidence}
+                onSelectEvidence={(...args) => {
+                  handleSelectEvidence(...args);
+                  scrollToWorkflowSection('source-photograph');
+                }}
                 regulatoryProductClass={session.regulatory_product_class || 'UNKNOWN'}
                 productOrigin={session.product_origin || 'UNKNOWN'}
                 foodLabelEvaluations={session.food_label_evaluations || []}
@@ -1301,8 +1231,10 @@ const MultiViewInspection = ({
 
       {/* Finalization Modal */}
       {showFinalizeModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4" role="presentation">
-          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700 space-y-4" role="dialog" aria-modal="true" aria-labelledby="finalize-report-title">
+        <InspectionDialog titleId="finalize-report-title" busy={finalizing}
+          onClose={() => { setReportApproved(false); setShowFinalizeModal(false); }}>
+          <div className="space-y-4 p-4 sm:p-6">
+            {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
             <div className="flex items-center gap-3">
               <div className="p-2 bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 rounded-lg">
                 <CheckSquare size={22} />
@@ -1320,7 +1252,7 @@ const MultiViewInspection = ({
             <div className="bg-slate-50 dark:bg-slate-900/50 rounded-lg p-3.5 text-xs space-y-2 border border-slate-200 dark:border-slate-700">
               <div className="flex justify-between">
                 <span className="text-slate-500">Legal requirements checked:</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200">{session.rule_evaluations?.length || 0}</span>
+                <span className="font-semibold text-slate-800 dark:text-slate-200">{statutoryFindings.length}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Non-compliant findings:</span>
@@ -1367,7 +1299,7 @@ const MultiViewInspection = ({
               </span>
             </label>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => {
@@ -1390,7 +1322,7 @@ const MultiViewInspection = ({
               </button>
             </div>
           </div>
-        </div>
+        </InspectionDialog>
       )}
     </main>
   );

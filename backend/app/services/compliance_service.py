@@ -6,10 +6,36 @@ from app.schemas.ocr import FieldCandidate
 from app.services.rule_loader import load_production_rules
 from app.services.rule_engine import get_applicable_rules, evaluate_candidate
 
-from app.services.applicability_model import evaluate_applicability
+from app.services.applicability_model import evaluate_applicability, get_legal_denominator_quantity
 from app.schemas.applicability import ApplicabilityStatus
 from app.services.declaration_validity_service import evaluate_declaration_validity
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP, localcontext
+from math import isfinite
+
+
+def _check_unit_amount(result, mrp, quantity, unit):
+    """Flag discrepancies for review without alleging a statutory violation."""
+    result.evidence_ids = sorted(set(result.evidence_ids + mrp.evidence_ids))
+    result.capture_ids = sorted(set(result.capture_ids + mrp.capture_ids))
+    price = result.evaluated_value
+    if (getattr(price, "currency", None) != "INR" or getattr(mrp.normalized_value, "currency", None) != "INR"
+            or not quantity or not isfinite(price.amount) or price.amount < 0):
+        result.status = LegalStatus.REVIEW_REQUIRED
+        result.reason = "Verify the currency and unit price before comparing with MRP."
+        return
+    with localcontext() as ctx:
+        # Retain enough digits for the integer part even at extreme float scales.
+        amount = Decimal(str(mrp.normalized_value.amount))
+        ctx.prec = max(ctx.prec, amount.adjusted() - quantity.adjusted() + 6)
+        computed = (amount / quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    printed = Decimal(str(price.amount))
+    if printed != computed:
+        result.status = LegalStatus.REVIEW_REQUIRED
+        result.reason = (
+            f"Denominator matches. Printed unit price INR {printed} differs from "
+            f"INR {computed} per {unit} calculated from MRP and net quantity. "
+            "Verify the printed price and rounding."
+        )
 
 def get_expected_usp_denominator(qty_val: float, qty_unit: str):
     """
@@ -406,7 +432,16 @@ def orchestrate_compliance(
         # Apply UNIT_SALE_PRICE_DENOMINATOR_CONSISTENCY logic
         if rule.rule_id == "UNIT_SALE_PRICE_DENOMINATOR_CONSISTENCY" and result.status == LegalStatus.PASS:
             net_cands = [c for c in candidates if c.field == "NET_QUANTITY" and c.status == "DETECTED"]
-            if not net_cands:
+            for attr in ("evidence_ids", "capture_ids"):
+                links = set(getattr(result, attr))
+                for candidate in net_cands:
+                    links.update(getattr(candidate, attr))
+                setattr(result, attr, sorted(links))
+            basis = getattr(result.evaluated_value, "per_quantity", None)
+            if basis != 1:
+                result.status = LegalStatus.REVIEW_REQUIRED
+                result.reason = "Printed price basis is not a single unit. Verify the denominator and any separate unit price."
+            elif not net_cands:
                 result.status = LegalStatus.REVIEW_REQUIRED
                 result.reason = "Missing Net Quantity evidence. Cannot evaluate denominator compatibility."
             elif len(net_cands) > 1:
@@ -417,7 +452,7 @@ def orchestrate_compliance(
                 qty_val = getattr(net_cand.normalized_value, "value", None)
                 qty_unit = getattr(net_cand.normalized_value, "unit", None)
                 
-                if qty_val is None or not qty_unit:
+                if qty_val is None or not isfinite(qty_val) or qty_val <= 0 or not qty_unit:
                     result.status = LegalStatus.REVIEW_REQUIRED
                     result.reason = "Malformed Net Quantity evidence. Cannot evaluate denominator compatibility."
                 else:
@@ -448,6 +483,9 @@ def orchestrate_compliance(
                         if actual_norm == expected:
                             result.status = LegalStatus.PASS
                             result.reason = f"USP denominator '{actual}' is compatible with expected '{expected}'."
+                            mrp = next(c for c in candidates if c.field == "MRP" and c.status == "DETECTED")
+                            quantity = get_legal_denominator_quantity(qty_val, qty_unit)
+                            _check_unit_amount(result, mrp, quantity, expected)
                         else:
                             result.status = LegalStatus.FAIL
                             result.reason = f"USP denominator '{actual}' is incompatible with expected '{expected}' for net quantity {qty_val}{qty_unit}."

@@ -31,6 +31,7 @@ class InspectionModel(Base):
     is_electronic: Mapped[str] = mapped_column(String(30), nullable=False, default="UNKNOWN")
     package_structure: Mapped[str] = mapped_column(String(30), nullable=False, default="UNKNOWN")
     alcohol_context: Mapped[str] = mapped_column(String(30), nullable=False, default="UNKNOWN")
+    food_context: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     
     capture_plan_id: Mapped[str] = mapped_column(String(50), nullable=False)
     capture_status: Mapped[str] = mapped_column(String(50), nullable=False, default="INCOMPLETE_INSPECTION")

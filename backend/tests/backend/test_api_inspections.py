@@ -208,11 +208,12 @@ def test_12_13_14_required_progress_and_completion(new_inspection_id, dummy_imag
     assert data["capture_status"] == "COMPLETE_EVIDENCE_CAPTURE"
 
 def test_15_get_inspection_reproduces_state(new_inspection_id, dummy_image_file):
-    client.post(
+    upload = client.post(
         f"/api/inspections/{new_inspection_id}/captures",
         data={"view_id": "FRONT"},
         files={"image": dummy_image_file}
     )
+    assert upload.status_code == 200
     response = client.get(f"/api/inspections/{new_inspection_id}")
     assert response.status_code == 200
     data = response.json()

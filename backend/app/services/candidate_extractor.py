@@ -37,6 +37,7 @@ def extract_candidates(
     }
     date_candidates = []
     prices = []
+    unit_prices = []
     business_candidates = []
     country_candidates = []
     common_name_candidates = []
@@ -196,12 +197,9 @@ def extract_candidates(
                         confidence=current_confidence,
                         evidence_ids=[evidence_id] if evidence_id else []
                     )
-                    candidates.setdefault("UNIT_SALE_PRICE", cand)
-                    if cand not in candidates.values() and isinstance(candidates.get("UNIT_SALE_PRICE"), list):
-                        # This shouldn't happen based on how candidates dict is used, but to be safe:
-                        pass
-                    elif "UNIT_SALE_PRICE" in candidates and candidates["UNIT_SALE_PRICE"].status != "DETECTED":
-                        candidates["UNIT_SALE_PRICE"] = cand
+                    if not is_explicit_usp and not re.search(r"₹|\b(?:RS\.?|INR)\s*\d", text):
+                        cand.status = "REVIEW_REQUIRED"
+                    unit_prices.append(cand)
             elif "UNIT SALE PRICE" in text or "USP" in text:
                 if "UNIT_SALE_PRICE" not in candidates or candidates["UNIT_SALE_PRICE"].status == "NOT_DETECTED":
                     cand = FieldCandidate(
@@ -231,7 +229,8 @@ def extract_candidates(
         is_standalone_quantity = bool(re.search(r"\b\d+(?:\.\d+)?\s*(G|KG|ML|L)\b", text))
         has_nutrition_words = any(k in text for k in ["PROTEIN", "FAT", "SODIUM", "CARBOHYDRATE", "SUGAR", "ENERGY", "KCAL", "CHOLESTEROL", "VITAMIN", "DIETARY"])
 
-        if is_explicit_nq or (is_standalone_quantity and not in_nutrition_context and not has_nutrition_words):
+        if is_explicit_nq or (is_standalone_quantity and not in_nutrition_context and not has_nutrition_words
+                              and not parse_unit_sale_price(text)):
             lookahead_text, lookahead_ev, lookahead_conf, consumed = get_lookahead_text(max_lines=1)
             
             parsed_nq = parse_net_quantity_observation(text) if is_explicit_nq else parse_net_quantity(text)
@@ -565,7 +564,12 @@ def extract_candidates(
 
     if prices:
         candidates.pop("MRP")
-    final_candidates = prices + list(candidates.values())
+    if unit_prices:
+        candidates.pop("UNIT_SALE_PRICE", None)
+        if len({c.normalized_value.model_dump_json() for c in unit_prices}) > 1:
+            for candidate in unit_prices:
+                candidate.status = "REVIEW_REQUIRED"
+    final_candidates = prices + unit_prices + list(candidates.values())
     
     # Process collected NET_QUANTITY candidates
     anchored_nqs = [nq for nq in collected_nqs if nq["is_anchored"]]

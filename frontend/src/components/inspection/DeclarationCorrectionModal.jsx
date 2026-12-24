@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import { useState } from 'react';
-import { createPortal } from 'react-dom';
+import InspectionDialog from './InspectionDialog';
 
 const ROLE_OPTIONS = [
   ['MANUFACTURER', 'Manufacturer'],
@@ -49,14 +49,12 @@ const DeclarationCorrectionModal = ({ item, captures, saving, error, onClose, on
     });
   };
 
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60" role="presentation">
+  return (
+    <InspectionDialog titleId="correct-declaration-title" busy={saving} onClose={onClose}>
       <form
         onSubmit={submit}
         className="my-auto max-h-[85vh] w-full overflow-y-auto rounded-[10px] border border-[#cbd5e1] bg-white p-5 dark:border-slate-700 dark:bg-slate-800 sm:max-w-xl sm:p-6"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="correct-declaration-title"
+        aria-describedby={error ? 'correction-error' : undefined}
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
           <div>
@@ -113,7 +111,7 @@ const DeclarationCorrectionModal = ({ item, captures, saving, error, onClose, on
             <select value={supportingCaptureId} onChange={(event) => setSupportingCaptureId(event.target.value)} required className="mt-2 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 dark:border-slate-600 dark:bg-slate-900">
               {captures.map((capture) => (
                 <option key={capture.capture_id} value={capture.capture_id}>
-                  {capture.view_id.replace(/_/g, ' ').toLowerCase()} photograph
+                  {capture.view_id.replace(/_/g, ' ').toLowerCase()} photograph · {capture.capture_id.slice(0, 8)}
                 </option>
               ))}
             </select>
@@ -130,7 +128,7 @@ const DeclarationCorrectionModal = ({ item, captures, saving, error, onClose, on
           <p>An unclear value cannot be marked as legally absent here. Confirm only text you can verify on the selected photograph.</p>
         </div>
 
-        {error && <p className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{error}</p>}
+        {error && <p id="correction-error" role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{error}</p>}
 
         <div className="mt-6 flex flex-col-reverse gap-2 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
           <button type="button" onClick={onClose} disabled={saving} className="min-h-12 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200">Cancel</button>
@@ -139,8 +137,7 @@ const DeclarationCorrectionModal = ({ item, captures, saving, error, onClose, on
           </button>
         </div>
       </form>
-    </div>,
-    document.body
+    </InspectionDialog>
   );
 };
 

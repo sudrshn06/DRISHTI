@@ -103,6 +103,7 @@ class InspectionRepository:
         model.is_electronic = session.is_electronic
         model.package_structure = session.package_structure
         model.alcohol_context = session.alcohol_context
+        model.food_context = session.food_context.model_dump(exclude_none=True) or None
         model.capture_status = session.capture_status
         model.evidence_sufficiency = session.evidence_sufficiency
         model.lifecycle_status = getattr(session, "lifecycle_status", model.lifecycle_status)
@@ -186,6 +187,7 @@ class InspectionRepository:
             is_electronic=session.is_electronic,
             package_structure=session.package_structure,
             alcohol_context=session.alcohol_context,
+            food_context=session.food_context.model_dump(exclude_none=True) or None,
             capture_plan_id=session.capture_plan_id,
             capture_status=session.capture_status,
             evidence_sufficiency=session.evidence_sufficiency,
@@ -657,6 +659,7 @@ class InspectionRepository:
             is_electronic=model.is_electronic,
             package_structure=model.package_structure,
             alcohol_context=model.alcohol_context,
+            food_context=model.food_context or {},
             capture_plan_id=model.capture_plan_id,
             capture_status=model.capture_status,
             evidence_sufficiency=model.evidence_sufficiency,

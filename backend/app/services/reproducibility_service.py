@@ -19,7 +19,7 @@ from app.services.rule_engine import get_applicable_rules
 from app.services.rule_loader import load_production_rules
 
 
-DETERMINISTIC_EVALUATION_ALGORITHM = "drishti-deterministic-evaluation-v3"
+DETERMINISTIC_EVALUATION_ALGORITHM = "drishti-deterministic-evaluation-v4"
 
 
 def default_capture_processing_provenance() -> CaptureProcessingProvenance:
@@ -153,6 +153,11 @@ def build_reproducibility_record(session: InspectionSession) -> InspectionReprod
         "capture_status": session.capture_status,
         "evidence_sufficiency": session.evidence_sufficiency,
     }
+    if session.regulatory_product_class == "FOOD":
+        context.update({
+            key: "UNKNOWN" if value is None else ("YES" if value else "NO")
+            for key, value in session.food_context.model_dump().items()
+        })
     payload = {
         "evaluation_algorithm": DETERMINISTIC_EVALUATION_ALGORITHM,
         "ruleset_identifier": ruleset_identifier,

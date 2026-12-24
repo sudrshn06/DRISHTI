@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+import pytest
 from app.schemas.ocr import OcrLine, FieldCandidate
 from app.services.candidate_extractor import extract_candidates
 from app.services.compliance_service import orchestrate_compliance
@@ -21,6 +22,44 @@ def helper_run_evals(lines, ref_date=date(2024, 1, 1), package="SINGLE", alcohol
     presence = next((r for r in evals if r.rule_id == "UNIT_SALE_PRICE_DECLARATION_PRESENCE"), None)
     consistency = next((r for r in evals if r.rule_id == "UNIT_SALE_PRICE_DENOMINATOR_CONSISTENCY"), None)
     return presence, consistency
+
+@pytest.mark.parametrize("price,status", [
+    ("0.33/g", "PASS"), ("0.32/g", "REVIEW_REQUIRED"),
+    ("33/100 g", "REVIEW_REQUIRED"), ("0.33/0 g", "REVIEW_REQUIRED"),
+])
+def test_price_basis_rounding_and_provenance(price, status):
+    lines = [OcrLine(text=text, confidence=.98, polygon=[]) for text in
+             ("MRP Rs 40", "Net Weight 120 g", f"USP Rs {price}")]
+    candidates = extract_candidates(lines, {"0":"price", "1":"quantity", "2":"unit"})
+    results = orchestrate_compliance(candidates, date(2026, 8, 1), "GENERIC_RETAIL_PACKAGE",
+                                     package_structure="SINGLE", alcohol_context="NON_ALCOHOLIC")
+    result = next(r for r in results if r.rule_id == "UNIT_SALE_PRICE_DENOMINATOR_CONSISTENCY")
+    assert result.status == status
+    assert {"unit", "quantity"} <= set(result.evidence_ids)
+    if price.endswith("/g"):
+        assert "price" in result.evidence_ids
+
+
+def test_different_unit_prices_require_review_in_either_order():
+    lines = [OcrLine(text=text, confidence=.99, polygon=[]) for text in
+             ("MRP Rs 24", "Net Weight 60 g", "USP Rs 0.4/g", "USP Rs 0.8/g")]
+    for order in (lines, lines[::-1]):
+        values = [c for c in extract_candidates(order, {}) if c.field == "UNIT_SALE_PRICE"]
+        assert len(values) == 2
+        assert helper_run_evals(order)[1].status == "REVIEW_REQUIRED"
+
+
+@pytest.mark.parametrize("text", ["USP Rs 0.123/g", "USP Rs -10/kg", "10/kg"])
+def test_ambiguous_or_malformed_prices_do_not_pass(text):
+    lines = [OcrLine(text=t, confidence=.99, polygon=[]) for t in
+             ("MRP Rs 24", "Net Weight 60 g", text)]
+    assert helper_run_evals(lines)[1].status == "REVIEW_REQUIRED"
+
+
+def test_unit_basis_is_not_net_quantity():
+    candidates = extract_candidates([OcrLine(text="USP Rs 45 per 100 g", confidence=.99, polygon=[])], {})
+    assert not any(c.field == "NET_QUANTITY" and c.normalized_value for c in candidates)
+
 
 # A. WEIGHT
 def test_weight_boundaries():

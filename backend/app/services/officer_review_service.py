@@ -178,7 +178,9 @@ def rebuild_authoritative_candidates(session: InspectionSession) -> None:
 
 
 def _review_basis_payload(session: InspectionSession) -> dict:
+    food = session.food_context.model_dump(exclude_none=True)
     return {
+        **({"food_context": food} if food else {}),
         "assessment": session.model_dump(mode="json", include={
             "inspection_id", "reference_date", "product_category", "product_origin",
             "regulatory_product_class", "date_regulatory_regime", "date_package_exemption",

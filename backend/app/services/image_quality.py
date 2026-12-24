@@ -29,11 +29,17 @@ def assess_image_quality(image: np.ndarray) -> ImageQualityAssessment:
         gray = image
 
     # Blur detection using Variance of Laplacian
-    blur_score = cv2.Laplacian(gray, cv2.CV_64F).var()
+    # Eight-bit inputs and the default four-neighbour kernel fit exactly in
+    # signed 16 bits. Avoid allocating multiple full-size float64 images.
+    laplacian = cv2.Laplacian(gray, cv2.CV_16S)
+    _, blur_std = cv2.meanStdDev(laplacian)
+    blur_score = blur_std.item() ** 2
+    del laplacian
 
     # Brightness metrics
-    brightness = np.mean(gray)
-    std_dev = np.std(gray)
+    mean, std = cv2.meanStdDev(gray)
+    brightness = mean.item()
+    std_dev = std.item()
 
     # Glare/Highlight percentage (Diagnostic metric only)
     # White labels naturally have high highlights. This alone does not reject an image.

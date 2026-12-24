@@ -1,6 +1,6 @@
 from enum import Enum
 from typing import List, Optional, Any
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, StrictBool
 from app.schemas.ocr import FieldCandidate, is_authoritative_field_candidate
 from app.schemas.image_quality import ImageQualityAssessment
 from app.schemas.compliance import RuleEvaluationResult
@@ -99,7 +99,15 @@ class CaptureRecord(BaseModel):
             )
         return candidates
 
+class FoodContext(BaseModel, extra="forbid"):
+    is_single_ingredient: Optional[StrictBool] = None
+    is_nutrition_exempt: Optional[StrictBool] = None
+    veg_nonveg_exempt: Optional[StrictBool] = None
+    package_area_exemption: Optional[StrictBool] = None
+
+
 class InspectionSession(BaseModel):
+    food_context: FoodContext = Field(default_factory=FoodContext)
     revision: Optional[str] = Field(None, description="Stored revision for conditional inspection updates")
     inspection_id: str = Field(..., description="Unique identifier for the inspection session")
     reference_date: str = Field(..., description="Explicit reference date in YYYY-MM-DD format")

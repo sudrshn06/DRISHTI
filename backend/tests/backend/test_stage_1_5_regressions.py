@@ -257,6 +257,61 @@ def test_stale_browser_revision_is_rejected_before_edit(reviewed_db):
     assert conflict.value.status_code == 409
 
 
+@pytest.mark.asyncio
+async def test_food_context_roundtrip_review_snapshot_and_scope(reviewed_db):
+    db, session = reviewed_db
+    routes = inspection_routes
+
+    async def edit(**changes):
+        updated = await routes.update_inspection_context(
+            session.inspection_id, routes.UpdateContextRequest(**changes), session, db
+        )
+        db.expire_all()
+        return routes._get_or_load_session(updated.inspection_id, db)
+
+    with pytest.raises(HTTPException) as error:
+        await edit(food_context={"is_single_ingredient": True})
+    assert error.value.status_code == 422
+    session = await edit(regulatory_product_class="FOOD", food_context={"is_single_ingredient": True})
+    assert session.food_context.is_single_ingredient is True
+    assert session.package_information_review is None
+    confirm_package_information_review(session, user_id="officer", username="officer")
+    old = session.reproducibility.result_fingerprint
+    session = await edit(food_context={"package_area_exemption": True, "veg_nonveg_exempt": False})
+    assert session.package_information_review is None
+    assert session.reproducibility.result_fingerprint != old
+    assert session.reproducibility.confirmed_package_context["veg_nonveg_exempt"] == "NO"
+    findings = {r.rule_id: r for r in session.food_label_evaluations}
+    assert findings["FSSAI_INGREDIENTS_DECLARATION"].status == "NOT_APPLICABLE"
+    assert findings["FSSAI_NUTRITIONAL_INFO"].source_reference.endswith("8(1)")
+    assert findings["FSSAI_VEG_NONVEG_SYMBOL"].status == "REVIEW_REQUIRED"
+    preview = routes._resolve_report_snapshot(session, routes._default_plan, db)
+    assert ("Nutrition area exemption", "Yes") in preview.inspector_context.food_answers()
+    assert next(f for f in preview.food_label_findings
+                if f.rule_id == "FSSAI_NUTRITIONAL_INFO").applicability_status == "NOT_APPLICABLE"
+    from app.services.pdf_report_service import generate_pdf_report
+    from app.services.docx_report_service import generate_docx_report
+    from io import BytesIO
+    from zipfile import ZipFile
+    assert generate_pdf_report(preview).startswith(b"%PDF")
+    with ZipFile(BytesIO(generate_docx_report(preview))) as doc:
+        assert b"Nutrition area exemption" in doc.read("word/document.xml")
+    session = await edit(food_context={"package_area_exemption": None})
+    assert session.food_context.package_area_exemption is None
+    assert session.food_context.is_single_ingredient is True
+    assert session.report_snapshot is None
+    session = await edit(regulatory_product_class="NON_FOOD")
+    assert not session.food_context.model_dump(exclude_none=True)
+    assert not session.food_label_evaluations
+
+
+@pytest.mark.parametrize("answer", [{"is_single_ingredient":"yes"}, {"unknown_exemption":True}])
+def test_food_context_rejects_non_boolean_and_unknown_fields(answer):
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):
+        inspection_routes.UpdateContextRequest(food_context=answer)
+
+
 def test_review_bound_to_context_and_findings(reviewed_db):
     db, session = reviewed_db
     loaded = inspection_routes._get_or_load_session(session.inspection_id, db)
