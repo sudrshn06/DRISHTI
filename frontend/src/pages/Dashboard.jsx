@@ -16,26 +16,35 @@ const disposition = (item) => {
 };
 
 function MetricCard({ label, value, note, icon: Icon, onClick, tone = 'navy' }) {
-  const toneClass = {
-    navy: 'border-[#c8d9e3] bg-gradient-to-br from-white to-[#eef6f8] text-[#102a43]',
-    red: 'border-red-200 bg-gradient-to-br from-white to-red-50 text-red-900',
-    amber: 'border-amber-200 bg-gradient-to-br from-white to-amber-50 text-amber-900',
-    green: 'border-emerald-200 bg-gradient-to-br from-white to-emerald-50 text-emerald-900',
+  const accentClass = {
+    navy: 'border-t-[#475569]',
+    green: 'border-t-[#278342]',
+    red: 'border-t-[#b42318]',
+    amber: 'border-t-[#b7791f]',
+  }[tone];
+  const valueClass = {
+    navy: 'text-[#102a43]',
+    green: 'text-[#278342]',
+    red: 'text-[#b42318]',
+    amber: 'text-[#92400e]',
   }[tone];
   const iconClass = {
-    navy: 'bg-[#e8f6f5] text-[#087f83]',
-    red: 'bg-red-100 text-red-700',
-    amber: 'bg-amber-100 text-amber-700',
-    green: 'bg-emerald-100 text-emerald-700',
+    navy: 'text-[#475569]',
+    green: 'text-[#278342]',
+    red: 'text-[#b42318]',
+    amber: 'text-[#b7791f]',
   }[tone];
-  const className = `portal-interactive min-h-40 border p-5 text-left shadow-[0_8px_24px_rgba(16,42,67,0.05)] ${toneClass}`;
+  const className = `civic-grid-cell flex min-h-[116px] flex-col justify-between bg-white border-t-[3px] p-4 text-left ${accentClass} ${onClick ? 'cursor-pointer transition-colors hover:bg-slate-50/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087f83]' : ''}`;
   const content = <>
-    <div className="flex items-start justify-between gap-3">
-      <span className="text-xs font-extrabold uppercase tracking-[0.10em] text-slate-600">{label}</span>
-      <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${iconClass}`}><Icon size={19} /></span>
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-[11px] font-bold uppercase tracking-[0.07em] text-slate-600">{label}</span>
+      <Icon size={16} className={`shrink-0 ${iconClass}`} aria-hidden="true" />
     </div>
-    <div className="mt-4 text-4xl font-extrabold tabular-nums tracking-tight">{value ?? 0}</div>
-    <p className="mt-2 text-xs leading-5 text-slate-600">{note}</p>
+    <div className="mt-2.5 flex items-baseline justify-between gap-3">
+      <div className={`text-3xl font-extrabold tabular-nums tracking-tight leading-none ${valueClass}`}>{value ?? 0}</div>
+      {onClick && <ArrowRight size={14} className="shrink-0 text-[#087f83]" aria-hidden="true" />}
+    </div>
+    <p className="mt-2 text-xs leading-4 text-slate-600">{note}</p>
   </>;
 
   return onClick
@@ -72,39 +81,42 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
   const total = workflow.total || 0;
   const attentionTotal = attention.total_needing_attention ?? ((attention.violations_found || 0) + (attention.review_required || 0) + (attention.incomplete_inspection || 0));
 
-  return <main className="portal-page space-y-7 py-6 sm:py-8">
-    <section className="portal-card relative overflow-hidden border border-slate-200 bg-white p-6 shadow-[0_12px_35px_rgba(16,42,67,0.08)] sm:p-8">
-      <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full border border-white/10 bg-white/5" />
-      <div className="pointer-events-none absolute -bottom-24 right-32 h-56 w-56 rounded-full bg-[#278342]/10 blur-2xl" />
-      <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
-        <div>
-          <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#087f83]">{role === 'ADMIN' ? 'Administrative oversight' : 'Officer workspace'}</p>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[#102a43] sm:text-4xl">Inspection Dashboard</h1>
-          <p className="mt-3 max-w-3xl text-sm font-medium leading-6 text-slate-700">Overview of packaged commodity inspections, evidence status, compliance outcomes and pending officer actions.</p>
-          {name && <p className="mt-3 text-sm text-slate-600">Signed in as <strong className="text-[#102a43]">{name}</strong></p>}
+  return <main className="portal-page space-y-6 py-5 sm:py-6">
+    {/* Compact Civic Header Strip */}
+    <header className="flex flex-col justify-between gap-4 border-b border-[#cbd5e1] pb-4 lg:flex-row lg:items-center">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="civic-section-title text-2xl font-extrabold tracking-tight text-[#102a43]">Inspection Dashboard</h1>
+          <span className="rounded border border-[#cbd5e1] bg-white px-2 py-0.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#087f83]">
+            {role === 'ADMIN' ? 'Admin oversight' : 'Officer workspace'}
+          </span>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <button type="button" onClick={() => onNavigateToHistory?.({})} className="min-h-11 border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-[#102a43] hover:bg-slate-50">Open inspection register</button>
-          <button type="button" onClick={onStartNew} className="inline-flex min-h-11 items-center justify-center gap-2 bg-white px-5 py-2 text-sm font-extrabold text-[#102a43] shadow-lg hover:bg-[#f6f4ef]"><Plus size={17} />Inspect product</button>
-        </div>
+        <p className="mt-1.5 text-sm leading-5 text-slate-600">
+          Overview of packaged commodity inspections, evidence status, compliance outcomes and pending officer actions.
+          {name && <span className="ml-2 text-slate-500">· Signed in as <strong className="font-semibold text-[#102a43]">{name}</strong></span>}
+        </p>
       </div>
-    </section>
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <button type="button" onClick={() => onNavigateToHistory?.({})} className="min-h-11 rounded-[8px] border border-[#cbd5e1] bg-white px-4 py-2 text-sm font-bold text-[#102a43] transition-colors hover:bg-slate-50 cursor-pointer">Open inspection register</button>
+        <button type="button" onClick={onStartNew} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[8px] bg-[#102a43] px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-[#163a5f] cursor-pointer"><Plus size={16} />Inspect product</button>
+      </div>
+    </header>
 
     {role === 'ADMIN' && admin && (
-      <section className="portal-card p-5 sm:p-6">
+      <section className="portal-card p-5">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="portal-section-title"><Users size={18} />Organisation overview</h2>
-          <span className="rounded-full bg-[#e8f6f5] px-3 py-1 text-xs font-bold text-[#087f83]">Admin view</span>
+          <h2 className="civic-section-title flex items-center gap-2 text-base font-extrabold tracking-tight text-[#102a43]"><Users size={16} className="text-[#087f83]" />Organisation overview</h2>
+          <span className="rounded border border-[#bfd3e2] bg-[#e8f6f5] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#087f83]">Admin view</span>
         </div>
-        <div className="mt-5 grid gap-4 sm:grid-cols-3">
+        <div className="mt-4 grid gap-px overflow-hidden rounded-[8px] border border-[#cbd5e1] bg-[#cbd5e1] sm:grid-cols-3">
           {[
             ['Registered inspectors', admin.total_inspectors],
             ['Active inspectors', admin.total_active_inspectors],
             ['System inspections', admin.total_system_inspections],
           ].map(([label, value]) => (
-            <div key={label} className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
-              <p className="text-xs font-semibold text-slate-500">{label}</p>
-              <p className="mt-2 text-3xl font-extrabold tabular-nums tracking-tight text-[#102a43]">{value ?? 0}</p>
+            <div key={label} className="bg-white px-4 py-3.5">
+              <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-slate-600">{label}</p>
+              <p className="mt-1.5 text-2xl font-extrabold tabular-nums tracking-tight text-[#102a43]">{value ?? 0}</p>
             </div>
           ))}
         </div>
@@ -112,14 +124,14 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
     )}
 
     <section aria-labelledby="overview-title">
-      <div className="mb-4 flex items-end justify-between gap-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 id="overview-title" className="text-xl font-extrabold tracking-tight text-[#102a43]">Inspection overview</h2>
-          <p className="mt-1 text-sm text-slate-600">Authoritative counts from the inspection register.</p>
+          <h2 id="overview-title" className="civic-section-title text-lg font-extrabold tracking-tight text-[#102a43]">Inspection overview</h2>
+          <p className="mt-0.5 pl-4 text-xs text-slate-600">Authoritative counts from the inspection register.</p>
         </div>
-        <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 shadow-sm">{total} total records</span>
+        <span className="rounded-[6px] border border-[#cbd5e1] bg-white px-2.5 py-1 text-xs font-bold tabular-nums text-slate-700">{total} total records</span>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-px overflow-hidden rounded-[8px] border border-[#cbd5e1] bg-[#cbd5e1] sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Total inspections" value={total} note="All recorded inspections" icon={ClipboardList} onClick={() => onNavigateToHistory?.({})} />
         <MetricCard label="Compliant / Clear" value={compliance.compliant_clear} note="No confirmed violations or pending action" icon={FileCheck2} tone="green" />
         <MetricCard label="Non-Compliant" value={compliance.non_compliant} note="Confirmed statutory violations" icon={AlertCircle} tone="red" onClick={() => onNavigateToHistory?.({ disposition: 'VIOLATIONS_FOUND' })} />
@@ -127,35 +139,51 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
       </div>
     </section>
 
-    <section className="portal-card p-5 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-5">
+    <section className="portal-card overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#cbd5e1] bg-slate-50/70 px-5 py-3.5">
         <div>
-          <h2 className="text-xl font-extrabold tracking-tight text-[#102a43]">Attention required</h2>
-          <p className="mt-1 text-sm text-slate-600">Workflow detail breakdown from stored report dispositions.</p>
+          <h2 className="civic-section-title text-lg font-extrabold tracking-tight text-[#102a43]">Attention required</h2>
+          <p className="mt-0.5 pl-4 text-xs text-slate-600">Workflow detail breakdown from stored report dispositions.</p>
         </div>
-        <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm font-extrabold tabular-nums text-amber-800">{attentionTotal} stored attention flags</span>
+        <span className="rounded-[6px] border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-extrabold tabular-nums text-amber-800">{attentionTotal} stored attention flags</span>
       </div>
-      <div className="mt-5 grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-px bg-[#cbd5e1] lg:grid-cols-3">
         {[
-          ['Confirmed non-compliance', attention.violations_found, 'VIOLATIONS_FOUND', AlertCircle, 'text-red-800', 'bg-red-50 border-red-100'],
-          ['Officer review required', attention.review_required, 'REVIEW_REQUIRED', AlertTriangle, 'text-amber-800', 'bg-amber-50 border-amber-100'],
-          ['Additional package evidence required', attention.incomplete_inspection, 'INCOMPLETE_INSPECTION', ShieldCheck, 'text-slate-800', 'bg-slate-50 border-slate-200'],
-        ].map(([label, value, filter, Icon, tone, surface]) => (
-          <button key={label} type="button" onClick={() => onNavigateToHistory?.({ disposition: filter })} className={`portal-interactive flex min-h-28 items-center justify-between border p-4 text-left ${surface}`}>
-            <span className={`flex items-center gap-3 text-sm font-extrabold ${tone}`}><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white shadow-sm"><Icon size={20} /></span>{label}</span>
-            <span className="text-3xl font-extrabold tabular-nums text-slate-950">{value ?? 0}</span>
+          ['Confirmed non-compliance', 'Violation', attention.violations_found, 'VIOLATIONS_FOUND', AlertCircle, 'border-red-200 bg-red-50 text-red-800', 'text-[#b42318]'],
+          ['Officer review required', 'Review', attention.review_required, 'REVIEW_REQUIRED', AlertTriangle, 'border-amber-200 bg-amber-50 text-amber-800', 'text-[#92400e]'],
+          ['Additional package evidence required', 'Incomplete', attention.incomplete_inspection, 'INCOMPLETE_INSPECTION', ShieldCheck, 'border-slate-300 bg-slate-100 text-slate-700', 'text-[#102a43]'],
+        ].map(([label, badge, value, filter, Icon, badgeClass, countClass]) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => onNavigateToHistory?.({ disposition: filter })}
+            className="civic-grid-cell flex flex-col justify-between gap-3 bg-white p-4 text-left transition-colors hover:bg-slate-50/90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087f83]"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-bold uppercase tracking-[0.04em] ${badgeClass}`}>
+                <Icon size={12} className="shrink-0" aria-hidden="true" />
+                {badge}
+              </span>
+              <span className={`text-2xl font-extrabold tabular-nums leading-none ${countClass}`}>{value ?? 0}</span>
+            </div>
+            <div className="flex items-end justify-between gap-3">
+              <span className="text-sm font-bold leading-snug text-[#102a43]">{label}</span>
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#087f83]">
+                Filter <ArrowRight size={13} aria-hidden="true" />
+              </span>
+            </div>
           </button>
         ))}
       </div>
     </section>
 
     <section className="portal-card overflow-hidden">
-      <div className="flex items-center justify-between gap-4 border-b border-slate-200 bg-gradient-to-r from-white to-slate-50/70 px-5 py-5 sm:px-6">
+      <div className="flex items-center justify-between gap-4 border-b border-[#cbd5e1] bg-slate-50/70 px-5 py-3.5">
         <div>
-          <h2 className="text-xl font-extrabold tracking-tight text-[#102a43]">Recent inspections</h2>
-          <p className="mt-1 text-sm text-slate-600">Most recently updated records.</p>
+          <h2 className="civic-section-title text-lg font-extrabold tracking-tight text-[#102a43]">Recent inspections</h2>
+          <p className="mt-0.5 pl-4 text-xs text-slate-600">Most recently updated records.</p>
         </div>
-        <button type="button" onClick={() => onNavigateToHistory?.({})} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-extrabold text-[#087f83] hover:bg-[#e8f6f5]">View all <ArrowRight size={15} /></button>
+        <button type="button" onClick={() => onNavigateToHistory?.({})} className="inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1.5 text-xs font-extrabold text-[#087f83] hover:bg-[#e8f6f5] cursor-pointer">View all <ArrowRight size={14} /></button>
       </div>
 
       {recent.length === 0 ? (
@@ -187,7 +215,7 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
                       {categoryLabel(item.product_category)}
                       {item.created_by_username && <span className="mt-1 block text-xs font-normal text-slate-500">Inspector: {item.created_by_username}</span>}
                     </td>
-                    <td className="px-4 py-4 text-slate-600">{formatDate(item.updated_at)}</td>
+                    <td className="px-4 py-4 tabular-nums text-slate-600">{formatDate(item.updated_at)}</td>
                     <td className="px-4 py-4 font-semibold tabular-nums text-slate-700">{item.capture_count ?? 0}</td>
                     <td className="px-4 py-4"><span className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700">{lifecycleLabels[item.lifecycle_status] || 'Draft'}</span></td>
                     <td className="px-4 py-4">{finding ? <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${finding.className}`}>{finding.label}</span> : <span className="text-xs text-slate-500">Not evaluated</span>}</td>
@@ -209,7 +237,7 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
       )}
 
       {(reports.generated || reports.available) != null && (
-        <div className="border-t border-slate-200 bg-slate-50/80 px-5 py-3 text-xs text-slate-600">Finalized report register: <strong className="text-[#102a43]">{reports.generated ?? reports.available ?? 0}</strong></div>
+        <div className="border-t border-[#cbd5e1] bg-slate-50/80 px-5 py-3 text-xs text-slate-600">Finalized report register: <strong className="tabular-nums text-[#102a43]">{reports.generated ?? reports.available ?? 0}</strong></div>
       )}
     </section>
   </main>;

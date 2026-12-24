@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 
 const ROLE_OPTIONS = [
   ['MANUFACTURER', 'Manufacturer'],
@@ -48,11 +49,11 @@ const DeclarationCorrectionModal = ({ item, captures, saving, error, onClose, on
     });
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end bg-slate-900/60 p-0 backdrop-blur-sm sm:items-center sm:justify-center sm:p-4" role="presentation">
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60" role="presentation">
       <form
         onSubmit={submit}
-        className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl border border-slate-200 bg-white p-5 shadow-[0_30px_90px_rgba(6,18,30,0.30)] dark:border-slate-700 dark:bg-slate-800 sm:max-w-xl sm:rounded-3xl sm:p-6"
+        className="my-auto max-h-[85vh] w-full overflow-y-auto rounded-[10px] border border-[#cbd5e1] bg-white p-5 dark:border-slate-700 dark:bg-slate-800 sm:max-w-xl sm:p-6"
         role="dialog"
         aria-modal="true"
         aria-labelledby="correct-declaration-title"
@@ -138,7 +139,8 @@ const DeclarationCorrectionModal = ({ item, captures, saving, error, onClose, on
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body
   );
 };
 

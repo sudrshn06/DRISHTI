@@ -96,14 +96,26 @@ input:focus, select:focus, textarea:focus {
 }
 
 .portal-card {
-  border: 1px solid var(--portal-border);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.97);
-  box-shadow: var(--portal-shadow-soft);
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: var(--portal-white);
+  box-shadow: none;
   overflow: clip;
 }
 
-.portal-view { animation: portal-section-in 220ms ease-out both; }
+.civic-section-title {
+  border-left: 4px solid var(--portal-teal);
+  padding-left: 0.75rem;
+}
+
+.civic-grid-cell {
+  border-radius: 0;
+}
+.civic-grid-cell:not(:disabled):active {
+  transform: none;
+}
+
+.portal-view { animation: portal-section-in 220ms ease-out forwards; }
 .portal-result-reveal { animation: portal-content-in 200ms ease-out both; }
 
 .inspection-workspace-grid {
@@ -138,7 +150,7 @@ input:focus, select:focus, textarea:focus {
 
 @keyframes portal-section-in {
   from { opacity: 0; transform: translateY(7px); }
-  to { opacity: 1; transform: translateY(0); }
+  to { opacity: 1; transform: none; }
 }
 
 @keyframes portal-content-in {

@@ -87,34 +87,40 @@ export default function AuthPortal({ onAuthSuccess }) {
   return (
     <div className="min-h-screen bg-[#f4f7f8] text-slate-900">
       <div className="bg-[#102a43] px-5 py-2 text-[10px] font-extrabold uppercase tracking-[0.14em] text-white">
-        Packaged Commodity Inspection &amp; Decision Support
+        PACKAGED COMMODITY INSPECTION &amp; DECISION SUPPORT · LEGAL METROLOGY PORTAL
       </div>
 
-      <div className="mx-auto grid min-h-[calc(100vh-32px)] max-w-[1120px] items-stretch p-4 sm:p-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
-        <aside className="relative hidden min-h-[590px] flex-col justify-between overflow-hidden rounded-l-[22px] bg-gradient-to-br from-[#102a43] via-[#163a5f] to-[#0d5f63] p-10 text-white shadow-[0_24px_60px_rgba(16,42,67,0.16)] lg:flex">
-          <div className="relative z-10">
-            <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-teal-100">Government regulatory workspace</p>
-            <h1 className="mt-5 text-4xl font-extrabold leading-[1.12] tracking-tight">Consistent inspection.<br />Defensible decisions.</h1>
-            <p className="mt-5 max-w-md text-sm leading-7 text-slate-100/90">A secure officer portal for packaged commodity capture, statutory review, traceable evidence and approved inspection reports.</p>
+      <div className="mx-auto grid min-h-[calc(100vh-32px)] max-w-[1080px] items-stretch p-4 sm:p-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
+        <aside className="hidden min-h-[580px] flex-col justify-between rounded-l-[10px] border border-r-0 border-[#102a43] bg-[#102a43] p-10 text-white lg:flex">
+          <div>
+            <p className="border-l-2 border-[#087f83] pl-3 text-[11px] font-bold uppercase tracking-[0.14em] text-teal-200">
+              Government Regulatory Workspace
+            </p>
+            <h1 className="mt-5 text-3xl font-extrabold leading-[1.15] tracking-tight">
+              Consistent inspection.<br />Defensible decisions.
+            </h1>
+            <p className="mt-4 max-w-md text-sm leading-6 text-slate-200">
+              A secure officer portal for packaged commodity capture, statutory review, traceable evidence, and approved inspection reports.
+            </p>
 
-            <div className="mt-8 grid gap-3 text-xs text-white/85 sm:grid-cols-2">
-              <div className="rounded-xl border border-white/10 bg-white/5 p-3.5">
-                <p className="font-bold text-white">Evidence first</p>
-                <p className="mt-1 leading-5">Machine observations stay linked to photographs and officer review.</p>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-white/5 p-3.5">
-                <p className="font-bold text-white">Officer controlled</p>
-                <p className="mt-1 leading-5">Final findings remain subject to inspector confirmation and approval.</p>
-              </div>
-            </div>
+            <ul className="mt-8 space-y-3 border-t border-white/15 pt-6 text-xs leading-5 text-slate-200">
+              <li className="flex items-start gap-2.5">
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#087f83]" />
+                <span><strong className="text-white">Evidence first:</strong> Machine observations stay linked to photographs and officer review.</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#087f83]" />
+                <span><strong className="text-white">Officer controlled:</strong> Final findings remain subject to inspector confirmation and approval.</span>
+              </li>
+            </ul>
           </div>
 
-          <div className="relative z-10 border-t border-white/15 pt-6 text-xs leading-6 text-slate-200">
+          <div className="border-t border-white/15 pt-5 text-xs leading-5 text-slate-300">
             Legal Metrology and food-labelling checks remain deterministic. Unclear evidence is routed to review rather than treated as a violation.
           </div>
         </aside>
 
-        <div className="w-full rounded-[22px] border border-slate-200 bg-white p-6 shadow-[0_24px_60px_rgba(16,42,67,0.12)] sm:p-8 lg:min-h-[590px] lg:rounded-l-none lg:py-12">
+        <div className="w-full rounded-[8px] border border-[#cbd5e1] bg-white p-6 shadow-xs sm:p-8 lg:min-h-[580px] lg:rounded-l-none lg:py-10">
           <div className="mb-6 flex justify-center">
             <img src={drishtiFullLogo} alt="DRISHTI — Packaged Commodity Inspection Portal — Every Label Counts" className="h-auto w-full max-w-[330px] object-contain" />
           </div>

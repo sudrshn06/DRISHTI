@@ -201,104 +201,120 @@ const InspectionHistory = ({ onOpenInspection, onStartNew, initialFilters = null
         </button>
       </div>
 
-      {/* Filter Toolbar */}
-      <div className="bg-white dark:bg-slate-800 p-5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm space-y-4">
-        <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${reportsOnly ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
-          {/* Search Box */}
-          <div className="relative">
-            <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Search</label>
-            <div className="relative">
+      {/* Unified Filter Toolbar */}
+      <div className="portal-card p-4 sm:p-5">
+        <div className="flex flex-col gap-3">
+          <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${reportsOnly ? 'lg:grid-cols-4' : 'lg:grid-cols-5'}`}>
+            {/* Search Box */}
+            <div className="sm:col-span-2">
+              <label htmlFor="history-search" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                Search
+              </label>
+              <div className="relative">
+                <input
+                  id="history-search"
+                  type="text"
+                  value={search}
+                  onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                  placeholder="Product, brand, business, barcode, reference or status"
+                  className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg text-sm focus:ring-2 focus:ring-teal-600 dark:text-slate-100"
+                />
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* Lifecycle Filter */}
+            {!reportsOnly && (
+              <div>
+                <label htmlFor="history-lifecycle" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  Lifecycle State
+                </label>
+                <select
+                  id="history-lifecycle"
+                  value={lifecycleStatus}
+                  onChange={(e) => { setLifecycleStatus(e.target.value); setPage(1); }}
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg text-sm focus:ring-2 focus:ring-teal-600 dark:text-slate-100"
+                >
+                  <option value="">All Lifecycles</option>
+                  <option value="DRAFT">New inspection (Draft)</option>
+                  <option value="IN_PROGRESS">Inspection in progress</option>
+                  <option value="READY_FOR_REVIEW">Ready for review</option>
+                  <option value="FINALIZED">Inspection finalized</option>
+                </select>
+              </div>
+            )}
+
+            {/* Disposition Filter */}
+            <div>
+              <label htmlFor="history-disposition" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                Report Disposition
+              </label>
+              <select
+                id="history-disposition"
+                value={disposition}
+                onChange={(e) => { setDisposition(e.target.value); setPage(1); }}
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg text-sm focus:ring-2 focus:ring-teal-600 dark:text-slate-100"
+              >
+                <option value="">All Dispositions</option>
+                <option value="VIOLATIONS_FOUND">Violations Detected</option>
+                <option value="REVIEW_REQUIRED">Review Required</option>
+                <option value="NO_VIOLATIONS_DETECTED_IN_EVALUATED_SCOPE">No Violations Detected</option>
+                <option value="INCOMPLETE_INSPECTION">Incomplete Inspection</option>
+              </select>
+            </div>
+
+            {/* Sort Control */}
+            <div>
+              <label htmlFor="history-sort" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                Sort By
+              </label>
+              <select
+                id="history-sort"
+                value={sort}
+                onChange={(e) => { setSort(e.target.value); setPage(1); }}
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg text-sm focus:ring-2 focus:ring-teal-600 dark:text-slate-100"
+              >
+                <option value="newest">Newest First</option>
+                <option value="oldest">Oldest First</option>
+                <option value="recently_updated">Recently Updated</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Inline Date Range & Reset */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400">
+                <Calendar size={14} className="text-slate-400" />
+                Created
+              </span>
               <input
-                type="text"
-                value={search}
-                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              placeholder="Product, brand, business, barcode, reference or status…"
-                className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 dark:text-slate-100"
+                type="date"
+                aria-label="Created from date"
+                value={dateFrom}
+                onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+                className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg text-xs tabular-nums focus:ring-2 focus:ring-teal-600 dark:text-slate-200"
               />
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <span className="text-slate-400 text-xs">to</span>
+              <input
+                type="date"
+                aria-label="Created to date"
+                value={dateTo}
+                onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
+                className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg text-xs tabular-nums focus:ring-2 focus:ring-teal-600 dark:text-slate-200"
+              />
             </div>
+
+            {hasActiveFilters && (
+              <button
+                onClick={handleResetFilters}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-700/50 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors cursor-pointer"
+              >
+                <RotateCcw size={13} />
+                Reset Filters
+              </button>
+            )}
           </div>
-
-          {/* Lifecycle Filter */}
-          {!reportsOnly && <div>
-            <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Lifecycle State</label>
-            <select
-              value={lifecycleStatus}
-              onChange={(e) => { setLifecycleStatus(e.target.value); setPage(1); }}
-              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 dark:text-slate-100"
-            >
-              <option value="">All Lifecycles</option>
-              <option value="DRAFT">New inspection (Draft)</option>
-              <option value="IN_PROGRESS">Inspection in progress</option>
-              <option value="READY_FOR_REVIEW">Ready for review</option>
-              <option value="FINALIZED">Inspection finalized</option>
-            </select>
-          </div>}
-
-          {/* Disposition Filter */}
-          <div>
-            <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Report Disposition</label>
-            <select
-              value={disposition}
-              onChange={(e) => { setDisposition(e.target.value); setPage(1); }}
-              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 dark:text-slate-100"
-            >
-              <option value="">All Dispositions</option>
-              <option value="VIOLATIONS_FOUND">Violations Detected</option>
-              <option value="REVIEW_REQUIRED">Review Required</option>
-              <option value="NO_VIOLATIONS_DETECTED_IN_EVALUATED_SCOPE">No Violations Detected</option>
-              <option value="INCOMPLETE_INSPECTION">Incomplete Inspection</option>
-            </select>
-          </div>
-
-          {/* Sort Control */}
-          <div>
-            <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Sort By</label>
-            <select
-              value={sort}
-              onChange={(e) => { setSort(e.target.value); setPage(1); }}
-              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 dark:text-slate-100"
-            >
-              <option value="newest">Newest First</option>
-              <option value="oldest">Oldest First</option>
-              <option value="recently_updated">Recently Updated</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Date Filters Row */}
-        <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-100 dark:border-slate-700/60">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-              <Calendar size={14} />
-              <span>Created:</span>
-            </div>
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
-              className="px-2.5 py-1 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md text-xs focus:ring-2 focus:ring-indigo-500 dark:text-slate-200"
-              placeholder="From"
-            />
-            <span className="text-slate-400 text-xs">to</span>
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
-              className="px-2.5 py-1 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md text-xs focus:ring-2 focus:ring-indigo-500 dark:text-slate-200"
-              placeholder="To"
-            />
-          </div>
-
-          {hasActiveFilters && (
-            <button
-              onClick={handleResetFilters}
-              className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-700/50 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-md transition-colors"
-            >
-              <RotateCcw size={13} />
-              Reset Filters
-            </button>
-          )}
         </div>
       </div>
 
@@ -310,15 +326,15 @@ const InspectionHistory = ({ onOpenInspection, onStartNew, initialFilters = null
         </div>
       )}
 
-      {/* Inspections List */}
-      <div className="space-y-3">
+      {/* Inspections Ledger Table */}
+      <div className="portal-card">
         {loading ? (
-          <div className="p-12 text-center bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
-            <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-indigo-500 border-t-transparent mb-3"></div>
+          <div className="p-12 text-center">
+            <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-indigo-600 border-t-transparent mb-3"></div>
             <p className="text-sm font-medium text-slate-600 dark:text-slate-400">Loading inspection history...</p>
           </div>
         ) : items.length === 0 ? (
-          <div className="p-12 text-center bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
+          <div className="p-12 text-center">
             <FileText className="w-12 h-12 text-slate-400 mx-auto mb-3 opacity-60" />
             <h3 className="text-base font-semibold text-slate-800 dark:text-slate-200 mb-1">
               {hasActiveFilters ? 'No matching inspections found' : 'No inspections found'}
@@ -331,14 +347,14 @@ const InspectionHistory = ({ onOpenInspection, onStartNew, initialFilters = null
             {hasActiveFilters ? (
               <button
                 onClick={handleResetFilters}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-sm font-medium transition-colors"
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-sm font-medium transition-colors cursor-pointer"
               >
                 Reset Filters
               </button>
             ) : (
               <button
                 onClick={onStartNew}
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium transition-colors inline-flex items-center gap-2"
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium transition-colors inline-flex items-center gap-2 cursor-pointer"
               >
                 <Plus size={16} />
                 Start New Inspection
@@ -346,137 +362,147 @@ const InspectionHistory = ({ onOpenInspection, onStartNew, initialFilters = null
             )}
           </div>
         ) : (
-          items.map((item) => {
-            const lcConfig = LIFECYCLE_CONFIG[item.lifecycle_status] || LIFECYCLE_CONFIG.DRAFT;
-            const dispConfig = getPresentedDisposition(item);
-            const isFinalized = item.lifecycle_status === 'FINALIZED';
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-900/60 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                  <th scope="col" className="py-3 pl-5 pr-3">Inspection</th>
+                  <th scope="col" className="px-3 py-3">Lifecycle</th>
+                  <th scope="col" className="px-3 py-3">Disposition</th>
+                  <th scope="col" className="px-3 py-3 text-right">Captures</th>
+                  <th scope="col" className="px-3 py-3">Created</th>
+                  <th scope="col" className="py-3 pl-3 pr-5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/80 dark:divide-slate-700/70">
+                {items.map((item) => {
+                  const lcConfig = LIFECYCLE_CONFIG[item.lifecycle_status] || LIFECYCLE_CONFIG.DRAFT;
+                  const dispConfig = getPresentedDisposition(item);
+                  const isFinalized = item.lifecycle_status === 'FINALIZED';
 
-            return (
-              <div
-                key={item.inspection_id}
-                onClick={() => onOpenInspection(item.inspection_id)}
-                className="bg-white dark:bg-slate-800 hover:bg-slate-50/80 dark:hover:bg-slate-750/70 border border-slate-200 dark:border-slate-700 rounded-xl p-4 sm:p-5 transition-all shadow-sm cursor-pointer flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-              >
-                {/* Left details */}
-                <div className="space-y-2 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      {translateEnum(item.product_category)} inspection
-                    </span>
+                  return (
+                    <tr
+                      key={item.inspection_id}
+                      onClick={() => onOpenInspection(item.inspection_id)}
+                      className="hover:bg-slate-50/90 dark:hover:bg-slate-750/70 transition-colors cursor-pointer group"
+                    >
+                      <td className="py-3.5 pl-5 pr-3 align-middle">
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">
+                          {translateEnum(item.product_category)} inspection
+                        </div>
+                        {item.created_by_username && (
+                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                            Inspector: {item.created_by_username}
+                          </div>
+                        )}
+                      </td>
 
-                    {/* Lifecycle Badge */}
-                    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${lcConfig.bg} ${lcConfig.text} ${lcConfig.border}`}>
-                      {isFinalized && <Lock size={11} className="shrink-0" />}
-                      {lcConfig.label}
-                    </span>
+                      <td className="px-3 py-3.5 align-middle whitespace-nowrap">
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${lcConfig.bg} ${lcConfig.text} ${lcConfig.border}`}>
+                          {isFinalized && <Lock size={11} className="shrink-0" />}
+                          {lcConfig.label}
+                        </span>
+                      </td>
 
-                    {/* Disposition Badge if available */}
-                    {dispConfig ? (
-                      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${dispConfig.bg} ${dispConfig.text} ${dispConfig.border}`}>
-                        <dispConfig.icon size={12} className="shrink-0" />
-                        {dispConfig.label}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800/80 text-slate-500 border border-slate-200 dark:border-slate-700">
-                        Not evaluated
-                      </span>
-                    )}
+                      <td className="px-3 py-3.5 align-middle whitespace-nowrap">
+                        {dispConfig ? (
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${dispConfig.bg} ${dispConfig.text} ${dispConfig.border}`}>
+                            <dispConfig.icon size={12} className="shrink-0" />
+                            {dispConfig.label}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800/80 text-slate-500 border border-slate-200 dark:border-slate-700">
+                            Not evaluated
+                          </span>
+                        )}
+                      </td>
 
-                    {/* Capture count */}
-                    <span className="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900 px-2 py-0.5 rounded border border-slate-200/60 dark:border-slate-800">
-                      {item.capture_count} {item.capture_count === 1 ? 'capture' : 'captures'}
-                    </span>
-                  </div>
+                      <td className="px-3 py-3.5 align-middle text-right whitespace-nowrap tabular-nums text-xs font-medium text-slate-700 dark:text-slate-300">
+                        {item.capture_count} {item.capture_count === 1 ? 'capture' : 'captures'}
+                      </td>
 
-                  {/* Metadata subtitle */}
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                    <div>
-                      <span className="text-slate-400">Created:</span> {formatDate(item.created_at)}
-                    </div>
-                    <div>
-                      <span className="text-slate-400">Category:</span> {translateEnum(item.product_category)}
-                    </div>
-                    {item.created_by_username && (
-                      <div>
-                        <span className="text-slate-400">Inspector:</span> {item.created_by_username}
-                      </div>
-                    )}
-                  </div>
-                </div>
+                      <td className="px-3 py-3.5 align-middle whitespace-nowrap tabular-nums text-xs text-slate-600 dark:text-slate-400">
+                        {formatDate(item.created_at)}
+                      </td>
 
-                {/* Right actions */}
-                <div className="flex flex-wrap items-center gap-2 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-slate-700/60" onClick={(e) => e.stopPropagation()}>
-                  {/* Download Reports buttons if report is available */}
-                  {item.has_report && (
-                    <div className="flex items-center gap-1.5 mr-2">
-                      <button
-                        onClick={async () => {
-                          try {
-                            await downloadReportPdf(item.inspection_id);
-                          } catch (err) {
-                            console.error('Failed to download PDF report', err);
-                          }
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 rounded-lg transition-colors cursor-pointer"
-                        title="Download PDF Inspection Report"
+                      <td
+                        className="py-3.5 pl-3 pr-5 align-middle text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        <FileText size={13} />
-                        PDF
-                      </button>
-                      <button
-                        onClick={async () => {
-                          try {
-                            await downloadReportDocx(item.inspection_id);
-                          } catch (err) {
-                            console.error('Failed to download DOCX report', err);
-                          }
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded-lg transition-colors cursor-pointer"
-                        title="Download Editable DOCX Report"
-                      >
-                        <Download size={13} />
-                        DOCX
-                      </button>
-                    </div>
-                  )}
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {item.has_report && (
+                            <>
+                              <button
+                                onClick={async () => {
+                                  try {
+                                    await downloadReportPdf(item.inspection_id);
+                                  } catch (err) {
+                                    console.error('Failed to download PDF report', err);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 rounded-lg transition-colors cursor-pointer"
+                                title="Download PDF Inspection Report"
+                              >
+                                <FileText size={13} />
+                                PDF
+                              </button>
+                              <button
+                                onClick={async () => {
+                                  try {
+                                    await downloadReportDocx(item.inspection_id);
+                                  } catch (err) {
+                                    console.error('Failed to download DOCX report', err);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded-lg transition-colors cursor-pointer"
+                                title="Download Editable DOCX Report"
+                              >
+                                <Download size={13} />
+                                DOCX
+                              </button>
+                            </>
+                          )}
 
-                  {/* Primary Open Action */}
-                  <button
-                    onClick={() => onOpenInspection(item.inspection_id)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors shadow-sm ${
-                      isFinalized
-                        ? 'bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200'
-                        : 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                    }`}
-                  >
-                    {isFinalized ? (
-                      <>
-                        <Eye size={13} />
-                        View Finalized
-                      </>
-                    ) : item.lifecycle_status === 'READY_FOR_REVIEW' ? (
-                      <>
-                        <CheckCircle2 size={13} />
-                        Review Findings
-                      </>
-                    ) : (
-                      <>
-                        <ChevronRight size={13} />
-                        Continue Inspection
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            );
-          })
+                          <button
+                            onClick={() => onOpenInspection(item.inspection_id)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors shadow-sm cursor-pointer ${
+                              isFinalized
+                                ? 'bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200'
+                                : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                            }`}
+                          >
+                            {isFinalized ? (
+                              <>
+                                <Eye size={13} />
+                                View Finalized
+                              </>
+                            ) : item.lifecycle_status === 'READY_FOR_REVIEW' ? (
+                              <>
+                                <CheckCircle2 size={13} />
+                                Review Findings
+                              </>
+                            ) : (
+                              <>
+                                <ChevronRight size={13} />
+                                Continue Inspection
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
       {/* Pagination Controls */}
       {totalPages > 1 && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm text-sm">
-          <div className="text-xs text-slate-500 dark:text-slate-400">
+        <div className="portal-card flex flex-col sm:flex-row items-center justify-between gap-3 p-4 text-sm">
+          <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
             Showing <span className="font-semibold text-slate-700 dark:text-slate-300">{(page - 1) * pageSize + 1}</span> to{' '}
             <span className="font-semibold text-slate-700 dark:text-slate-300">{Math.min(page * pageSize, total)}</span> of{' '}
             <span className="font-semibold text-slate-700 dark:text-slate-300">{total}</span> inspections
@@ -486,20 +512,20 @@ const InspectionHistory = ({ onOpenInspection, onStartNew, initialFilters = null
             <button
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
-              className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
               title="Previous Page"
             >
               <ChevronLeft size={16} />
             </button>
 
-            <span className="text-xs font-medium text-slate-600 dark:text-slate-300 px-2">
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-300 px-2 tabular-nums">
               Page {page} of {totalPages}
             </span>
 
             <button
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages}
-              className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
               title="Next Page"
             >
               <ChevronRight size={16} />

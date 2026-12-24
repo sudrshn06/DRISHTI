@@ -583,15 +583,15 @@ const MultiViewInspection = ({
     <main className="portal-page space-y-6 py-6 pb-40 lg:pb-8">
       
       {/* Top Inspector Journey Workflow Header */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-700">
+      <header className="portal-card border-t-4 border-t-[#087f83] p-4 sm:p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#cbd5e1] dark:border-slate-700">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 rounded-lg">
-              <ShieldCheck size={22} />
+            <div className="p-2 bg-[#e8f6f5] dark:bg-teal-950/40 text-[#087f83] dark:text-teal-400 rounded-[8px] border border-[#bfd3e2] dark:border-teal-800">
+              <ShieldCheck size={20} />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="civic-section-title text-lg font-extrabold tracking-tight text-[#102a43] dark:text-slate-100">
                   Inspection Record
                 </h1>
                 <span className={`px-2.5 py-0.5 text-xs font-semibold rounded-full border ${currentBadge.bg} ${currentBadge.text} ${currentBadge.border} flex items-center gap-1`}>
@@ -599,7 +599,7 @@ const MultiViewInspection = ({
                   {currentBadge.label}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 pl-4 tabular-nums">
                 Inspection date: {session.reference_date}{session.regulatory_product_class && session.regulatory_product_class !== 'UNKNOWN' ? ` • ${translateEnum(session.regulatory_product_class)}` : ''}
               </p>
             </div>
@@ -677,7 +677,7 @@ const MultiViewInspection = ({
             </div>
           ))}
         </div>
-      </div>
+      </header>
 
       {/* Finalized Actions Panel */}
       {isFinalized && (
@@ -846,10 +846,10 @@ const MultiViewInspection = ({
           />
 
           {/* Capture Stepper & Progress */}
-          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Photograph package sides</h2>
-              <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="portal-card p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <h2 className="civic-section-title text-lg font-extrabold tracking-tight text-[#102a43] dark:text-slate-100">Photograph package sides</h2>
+              <div className="text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-400">
                 {uniqueCapturedRequired} of {requiredViews.length} requested sides photographed
               </div>
             </div>
@@ -969,8 +969,8 @@ const MultiViewInspection = ({
                     <Layers size={18} />
                   </div>
                   <div>
-                    <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">Legal assessment</h2>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                    <h2 className="civic-section-title text-base font-bold text-slate-800 dark:text-slate-100">Legal assessment</h2>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5 pl-4">
                       {statutoryFindings.length} statutory requirements checked
                       {(session.active_clarification || needsDetectedContextConfirmation) && (
                         <span className="text-amber-600 dark:text-amber-400 font-medium"> • Officer confirmation required</span>
@@ -981,17 +981,17 @@ const MultiViewInspection = ({
 
                 {/* Categorical findings badge counters */}
                 {hasAnalysis && (
-                  <div className="flex flex-wrap items-center justify-end gap-1 text-[11px] font-semibold">
-                    <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 rounded">
+                  <div className="flex flex-wrap items-center justify-end gap-1.5 text-[11px] font-semibold tabular-nums">
+                    <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 rounded">
                       {passCount} Compliant
                     </span>
-                    <span className="px-1.5 py-0.5 bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 rounded">
+                    <span className="px-2 py-0.5 bg-rose-100 text-rose-800 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800 rounded">
                       {failCount} Non-compliant
                     </span>
-                    <span className="px-1.5 py-0.5 bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 rounded">
+                    <span className="px-2 py-0.5 bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800 rounded">
                       {reviewCount} Review
                     </span>
-                    <span className="px-1.5 py-0.5 bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 rounded">
+                    <span className="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 rounded">
                       {notApplicableCount} Not applicable
                     </span>
                   </div>
