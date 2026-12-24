@@ -263,8 +263,9 @@ def generate_inspection_report(
         ev_ids = list(getattr(r, "evidence_ids", None) or getattr(r, "evidence_used", None) or [])
         cap_ids = list(getattr(r, "capture_ids", None) or [])
         
-        app_status = "APPLICABLE"
-        app_reason = None
+        exempt = r.status == LegalStatus.NOT_APPLICABLE
+        app_status = "NOT_APPLICABLE" if exempt else "APPLICABLE"
+        app_reason = r.reason if exempt else None
         if getattr(r, "applicability", None):
             if hasattr(r.applicability.status, "value"):
                 app_status = r.applicability.status.value
@@ -399,6 +400,7 @@ def generate_inspection_report(
 
     # 6. Inspector Context Snapshot
     inspector_context = InspectorContextSnapshot(
+        food_context=session.food_context.model_dump(exclude_none=True) if session.regulatory_product_class == "FOOD" else {},
         product_origin=session.product_origin,
         regulatory_product_class=session.regulatory_product_class,
         date_regulatory_regime=session.date_regulatory_regime,

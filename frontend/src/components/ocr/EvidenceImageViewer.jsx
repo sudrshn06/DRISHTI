@@ -1,6 +1,7 @@
 import React from 'react';
 import { Camera, AlertCircle, CheckCircle2, EyeOff } from 'lucide-react';
 import EvidenceOverlay from './EvidenceOverlay';
+import { sourceCapture } from '../../services/captureCoverage';
 
 /**
  * EvidenceImageViewer handles multi-view image rendering, overlay alignment,
@@ -10,6 +11,7 @@ export const EvidenceImageViewer = ({
   views = [],
   captures = [],
   activeViewId = 'FRONT',
+  sourceId = null,
   onSelectView = null,
   selectedEvidenceIds = [],
   selectedFinding = null,
@@ -28,12 +30,12 @@ export const EvidenceImageViewer = ({
   };
 
   const capturesForActiveView = captures.filter((c) => c.view_id === activeViewId);
-  const activeCapture = capturesForActiveView[capturesForActiveView.length - 1];
+  const activeCapture = sourceCapture(captures, activeViewId, sourceId, selectedEvidenceIds);
 
   const activeViewConfig = views.find((v) => v.view_id === activeViewId);
   const imageUrl = activeCapture
-    ? (imageUrls[activeCapture.capture_id] || imageUrls[activeViewId])
-    : imageUrls[activeViewId] || null;
+    ? imageUrls[activeCapture.capture_id]
+    : sourceId ? null : imageUrls[activeViewId] || null;
   const imageLoadState = activeCapture ? imageLoadStates[activeCapture.capture_id] : null;
 
   const visualSummary = activeCapture?.visual_assessment;
@@ -45,10 +47,11 @@ export const EvidenceImageViewer = ({
     a.evidence_ids?.some((id) => selectedEvidenceSet.has(id))
   );
   const hasGeometry = matchingAssessment && matchingAssessment.polygons && matchingAssessment.polygons.length > 0;
-  const isEvidenceSelected = selectedEvidenceIds && selectedEvidenceIds.length > 0;
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_12px_30px_rgba(16,42,67,0.07)] dark:border-slate-700 dark:bg-slate-800">
+    <div id="source-photograph" role="region" tabIndex={-1}
+      aria-label={`Supporting photograph — ${activeViewConfig?.display_name || activeViewId}`}
+      className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_12px_30px_rgba(16,42,67,0.07)] dark:border-slate-700 dark:bg-slate-800">
       <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/90 px-4 py-3 dark:border-slate-700 dark:bg-slate-900/50">
         <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto pr-2">
           {views.map((v) => {
@@ -58,6 +61,7 @@ export const EvidenceImageViewer = ({
             return (
               <button
                 key={v.view_id}
+                aria-pressed={isActive}
                 onClick={() => onSelectView && onSelectView(v.view_id)}
                 className={`flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-bold transition-all ${
                   isActive
@@ -115,10 +119,10 @@ export const EvidenceImageViewer = ({
               <Camera className="h-6 w-6" />
             </div>
             <div>
-              <p className="text-sm font-bold text-slate-200">Photograph the {activeViewConfig?.display_name || activeViewId} side</p>
+              <p className="text-sm font-bold text-slate-200">{sourceId ? 'Source photograph unavailable' : activeViewConfig?.display_name || activeViewId}</p>
               <p className="mt-1 text-xs leading-5 text-slate-400">Keep the label flat, well lit, sharp, and fully inside the frame.</p>
             </div>
-            {onUploadCapture && (
+            {onUploadCapture && !sourceId && (
               <label className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-[#087f83] px-5 py-3 text-sm font-extrabold text-white shadow transition-colors hover:bg-[#066f73]">
                 <Camera className="h-4 w-4" />
                 <span>Take {activeViewConfig?.display_name} photograph</span>
@@ -126,7 +130,7 @@ export const EvidenceImageViewer = ({
                   type="file"
                   accept="image/*"
                   capture="environment"
-                  className="hidden"
+                  className="sr-only"
                   onChange={handleFileSelection}
                   disabled={isUploading}
                 />
@@ -136,6 +140,34 @@ export const EvidenceImageViewer = ({
         )}
       </div>
 
+      {capturesForActiveView.length > 1 && (
+        <label className="flex items-center gap-2 p-3 text-xs">Source photograph
+          <select className="rounded border p-2 dark:bg-slate-800" value={activeCapture?.capture_id ?? ''}
+            onChange={event => onSelectEvidence?.([], event.target.value, activeViewId)}>
+            {!activeCapture && <option value="">Choose photograph</option>}
+            {capturesForActiveView.map((c, i) => <option key={c.capture_id} value={c.capture_id}>{i + 1} · {c.capture_id.slice(0, 8)}</option>)}
+          </select>
+        </label>
+      )}
+      {visualSummary?.findings?.length > 0 && (
+        <details className="border-t p-3 text-xs leading-5">
+          <summary className="cursor-pointer font-semibold">Visual checks for this photograph</summary>
+          <p>Image measurements guide review. Verify physical size and placement on the package.</p>
+          {visualSummary.findings.map(f => (
+            <div key={f.finding_id} className="mt-2 border-t pt-2">
+              <strong>{[f.field, f.check_type].filter(Boolean).join(' · ').replaceAll('_', ' ')}</strong>
+              <p>{f.reason}</p>
+              {f.limitations && <p>{f.limitations}</p>}
+              {f.evidence_ids?.length > 0 && f.capture_id === activeCapture.capture_id && (
+                <button type="button" className="min-h-10 font-semibold underline"
+                  onClick={() => onSelectEvidence?.(f.evidence_ids, f.capture_id, activeViewId, f, f.field)}>
+                  Locate evidence
+                </button>
+              )}
+            </div>
+          ))}
+        </details>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-3 text-xs dark:border-slate-700 dark:bg-slate-800">
         <div className="flex flex-wrap items-center gap-2">
           {activeCapture ? (() => {
@@ -161,12 +193,12 @@ export const EvidenceImageViewer = ({
             <span className="font-medium text-slate-400">Photograph not yet taken</span>
           )}
 
-          {isEvidenceSelected && (
+          {selectedFieldName && (
             <span className="font-medium text-slate-600 dark:text-slate-300">Target: <span className="font-bold text-[#087f83]">{selectedFieldName ? selectedFieldName.replace(/_/g, ' ') : 'Declaration'}</span></span>
           )}
         </div>
 
-        {isEvidenceSelected && !hasGeometry && (
+        {selectedFieldName && !hasGeometry && (
           <div className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
             <EyeOff className="h-3 w-3" />
             <span>Supporting location could not be shown</span>

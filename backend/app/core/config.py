@@ -5,6 +5,7 @@ Reads environment variables using Pydantic Settings.
 """
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, model_validator
 
 
 class Settings(BaseSettings):
@@ -12,12 +13,13 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
+        hide_input_in_errors=True,
         extra="ignore",
     )
 
     # Application
     app_env: str = "development"
-    app_debug: bool = True
+    app_debug: bool = False
 
     # Database
     database_url: str = "postgresql://drishti:drishti@localhost:5432/drishti"
@@ -30,7 +32,11 @@ class Settings(BaseSettings):
     ]
 
     # OCR Limits
-    max_upload_size_mb: int = 10
+    max_upload_size_mb: int = Field(10, ge=1, le=32)
+    ocr_requests_per_minute: int = Field(10, ge=1, le=600)
+    max_ocr_lines: int = Field(512, ge=1, le=2048)
+    login_requests_per_minute: int = Field(20, ge=1, le=600)
+    registration_requests_per_minute: int = Field(5, ge=1, le=100)
     allowed_mime_types: list[str] = ["image/jpeg", "image/png"]
 
     # Optional Gemini package understanding (advisory observations only)
@@ -51,6 +57,15 @@ class Settings(BaseSettings):
     jwt_secret_key: str = ""
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 60
+
+    @model_validator(mode="after")
+    def production_security(self):
+        if self.app_env.strip().lower() in {"production", "prod"}:
+            self.app_debug = False
+            key = self.jwt_secret_key.strip()
+            if len(key.encode()) < 32 or "change_me_in_production" in key.lower() or "drishti_dev_insecure" in key.lower():
+                raise ValueError("Production requires a private JWT signing key of at least 32 bytes.")
+        return self
 
     # Optional Bootstrap Admin (loaded via environment)
     admin_bootstrap_username: str = ""

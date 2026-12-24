@@ -370,7 +370,7 @@ def parse_unit_sale_price(text: str) -> Optional[UnitSalePriceNormalized]:
     # e.g., ₹12.50/kg, Rs. 0.25/g, Rs. 5.00 per unit, 1.10/ml
     # we need to be careful with per_quantity which might not be present (defaults to 1.0)
     match = re.search(
-        r"(?:RS\.?|₹|INR)?\s*(\d+(?:\.\d{1,2})?)\s*(?:/|PER)\s*(\d+(?:\.\d+)?)?\s*(G|GM|GRAM|KG|KILOGRAM|ML|MILLILITRE|L|LITRE|CM|CENTIMETRE|M|METRE|U|UNIT|NUMBER|PCS)\b",
+        r"(?<![\d.,-])(?:RS\.?|₹|INR)?\s*(\d+(?:\.\d{1,2})?)\s*(?:/|PER)\s*(\d+(?:\.\d+)?)?\s*(G|GM|GRAM|KG|KILOGRAM|ML|MILLILITRE|L|LITRE|CM|CENTIMETRE|M|METRE|U|UNIT|NUMBER|PCS)\b",
         cleaned,
         re.IGNORECASE
     )

@@ -1,6 +1,8 @@
 import uuid
 import math
 import statistics
+import cv2
+import numpy as np
 from typing import List, Dict, Optional, Any, Set, Tuple
 from app.schemas.ocr import OcrLine, FieldCandidate
 from app.schemas.image_quality import ImageQualityAssessment
@@ -748,6 +750,29 @@ def generate_all_visual_findings(
     
     return findings
 
+def _region_metrics(image, polygon):
+    """Sample only the OCR quadrilateral. Keep work bounded on large originals."""
+    points = np.asarray(polygon, dtype=np.float32)
+    if points.shape != (4, 2) or not np.isfinite(points).all() or not cv2.isContourConvex(points):
+        return None
+    height, width = image.shape[:2]
+    if (points < 0).any() or (points > (width, height)).any():
+        return None
+    x, y, w, h = cv2.boundingRect(points)
+    step = max(1, math.ceil(max(w, h) / 768))
+    crop = image[y:y+h:step, x:x+w:step]
+    if min(crop.shape[:2]) < 3:
+        return None
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) if crop.ndim == 3 else crop
+    mask = np.zeros(gray.shape, dtype=np.uint8)
+    cv2.fillConvexPoly(mask, np.rint((points - (x, y)) / step).astype(np.int32), 1)
+    pixels = gray[mask > 0]
+    if pixels.size < 64:
+        return None
+    low, high = np.percentile(pixels, [5, 95])
+    return float(high - low), float(low), float(high)
+
+
 def assess_capture_visuals(
     capture_id: str,
     view_id: str,
@@ -756,7 +781,8 @@ def assess_capture_visuals(
     ocr_lines: List[OcrLine],
     field_candidates: List[FieldCandidate],
     evidence_map: Dict[str, str],
-    quality_assessment: Optional[ImageQualityAssessment] = None
+    quality_assessment: Optional[ImageQualityAssessment] = None,
+    source_image: Optional[np.ndarray] = None,
 ) -> CaptureVisualAssessmentSummary:
     """
     Evaluates visual evidence for all extracted candidates across a capture.
@@ -770,6 +796,12 @@ def assess_capture_visuals(
     assessments: List[DeclarationVisualAssessment] = []
     has_clipped = False
     
+    samples = {}
+    if source_image is not None and source_image.shape[:2] == (image_height, image_width):
+        for index in {ev_to_line_idx[e] for c in field_candidates for e in c.evidence_ids if e in ev_to_line_idx}:
+            if 0 <= index < len(ocr_lines):
+                samples[index] = _region_metrics(source_image, ocr_lines[index].polygon)
+
     for cand in field_candidates:
         if cand.status not in ("DETECTED", "REVIEW_REQUIRED"):
             continue
@@ -807,6 +839,19 @@ def assess_capture_visuals(
             quality_assessment=quality_assessment
         )
         
+        regions = [samples.get(ev_to_line_idx.get(e)) for e in cand.evidence_ids]
+        measured = [region for region in regions if region is not None]
+        if measured:
+            spread, low, high = min(measured)
+            assessment.readability.quality_metrics.update(
+                region_min_luma_span=spread, region_p05=low, region_p95=high,
+                regions_measured=len(measured),
+            )
+            # Advisory only. Never change statutory status or capture sufficiency.
+            if spread < 24:
+                assessment.readability.readability_reasons.append(
+                    "Low local contrast in a declaration region. Check lighting and printed text."
+                )
         if assessment.readability.is_clipped:
             has_clipped = True
             

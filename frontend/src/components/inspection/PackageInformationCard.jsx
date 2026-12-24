@@ -1,5 +1,7 @@
 import { AlertTriangle, CheckCircle2, ChevronDown, Pencil } from 'lucide-react';
 
+import DeclarationEvidence from './DeclarationEvidence';
+
 const FIELD_LABELS = {
   COMMON_GENERIC_NAME: 'Product name',
   BRAND_NAME: 'Brand or trade name',
@@ -27,7 +29,7 @@ const getFieldLabel = (candidate) => {
 
 const formatValue = (candidate) => {
   if (candidate.status === 'REVIEW_REQUIRED') {
-    return 'Could not read this declaration clearly';
+    return candidate.raw_value || 'Could not read this declaration clearly';
   }
   if (candidate.status === 'NOT_DETECTED') {
     return 'Not identified in the available photographs';
@@ -35,10 +37,36 @@ const formatValue = (candidate) => {
   return candidate.raw_value || 'Please review the supporting photograph';
 };
 
-const PackageInformationCard = ({ session, review, savingReview, onReviewed, onCorrect, isFinalized = false }) => {
+const PackageInformationCard = ({ session, views, onLocate, review, savingReview, onReviewed, onCorrect, isFinalized = false }) => {
   const candidates = (session.aggregated_candidates || [])
     .map((candidate, index) => ({ candidate, index }))
     .filter(({ candidate }) => FIELD_LABELS[candidate.field]);
+  const renderRow = ({ candidate, index }) => (
+    <div key={index} className="grid min-w-0 gap-2 border-t border-slate-200 p-4 first:border-t-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto]">
+      <div>
+        <p className="text-sm font-bold">{getFieldLabel(candidate)}</p>
+        <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+          {candidate.extraction_method === 'OFFICER_CONFIRMED' ? 'Officer-confirmed correction'
+            : candidate.status === 'NOT_DETECTED' ? 'Not identified' : 'Machine observation'}
+        </p>
+      </div>
+      <div className="min-w-0">
+        {candidate.status === 'REVIEW_REQUIRED' && (
+          <p className="mb-1 flex items-center gap-1 text-xs font-bold text-amber-800 dark:text-amber-300">
+            <AlertTriangle aria-hidden size={16} /> Officer confirmation required
+          </p>
+        )}
+        <p className="text-sm leading-6 [overflow-wrap:anywhere]">{formatValue(candidate)}</p>
+        <DeclarationEvidence candidate={candidate} label={getFieldLabel(candidate)} captures={session.captures || []} views={views} onLocate={onLocate} />
+      </div>
+      {!isFinalized && (
+        <button type="button" aria-label={`Correct ${getFieldLabel(candidate)}`} onClick={() => onCorrect(candidate, index)}
+          className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg border border-slate-300 px-3 text-sm font-semibold">
+          <Pencil size={15} aria-hidden /> Correct
+        </button>
+      )}
+    </div>
+  );
   const reviewed = Boolean(review);
   const reviewTime = review?.reviewed_at
     ? new Date(review.reviewed_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
@@ -82,69 +110,19 @@ const PackageInformationCard = ({ session, review, savingReview, onReviewed, onC
         </div>
       ) : (
         <div className="mt-5 overflow-hidden rounded-xl border border-slate-200">
-          <div className="hidden grid-cols-[minmax(170px,0.8fr)_minmax(0,1.6fr)_auto] gap-4 bg-slate-50 px-4 py-2.5 text-[11px] font-extrabold uppercase tracking-[0.09em] text-slate-500 sm:grid">
+          <div className="hidden grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto] gap-4 bg-slate-50 px-4 py-2.5 text-[11px] font-extrabold uppercase tracking-[0.09em] text-slate-500 sm:grid">
             <span>Declaration</span><span>Recorded value</span><span>Officer action</span>
           </div>
-          {candidates.slice(0, 5).map(({ candidate, index }) => (
-            <div
-              key={`${candidate.field}-${index}`}
-              className={`grid gap-3 border-t border-slate-200 p-4 first:border-t-0 sm:grid-cols-[minmax(170px,0.8fr)_minmax(0,1.6fr)_auto] sm:items-start ${
-                candidate.status === 'REVIEW_REQUIRED'
-                  ? 'bg-amber-50/55 dark:bg-amber-950/20'
-                  : 'bg-white dark:bg-slate-900/30'
-              }`}
-            >
-              <div className="min-w-0">
-                <p className="text-xs font-extrabold text-slate-700 dark:text-slate-300">{getFieldLabel(candidate)}</p>
-                <p className="mt-1 text-[11px] text-slate-400">Machine observation</p>
-              </div>
-              <div className="min-w-0">
-                <p className="break-words text-sm font-semibold leading-6 text-slate-900 dark:text-slate-100">{formatValue(candidate)}</p>
-                {candidate.status === 'REVIEW_REQUIRED' && (
-                  <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                    <AlertTriangle className="h-3.5 w-3.5" /> Officer confirmation required
-                  </p>
-                )}
-                {candidate.extraction_method === 'OFFICER_CONFIRMED' && (
-                  <p className="mt-1.5 inline-flex rounded-full bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">Officer-confirmed correction</p>
-                )}
-              </div>
-              {!isFinalized && (
-                <button
-                  type="button"
-                  onClick={() => onCorrect(candidate, index)}
-                  className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-sm hover:border-slate-400 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                >
-                  <Pencil className="h-4 w-4" /> Correct
-                </button>
-              )}
-            </div>
-          ))}
+          {candidates.slice(0, 5).map(renderRow)}
         </div>
       )}
 
       {candidates.length > 5 && (
-        <details className="mt-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-sm dark:border-slate-700 dark:bg-slate-900/20">
-          <summary className="flex cursor-pointer items-center gap-1.5 font-bold text-slate-600 dark:text-slate-300">
-            <ChevronDown className="h-4 w-4" /> View all detected information
+        <details className="mt-3 rounded-xl border border-slate-200 text-sm">
+          <summary className="flex min-h-12 cursor-pointer items-center gap-2 px-3 font-bold">
+            <ChevronDown size={16} aria-hidden /> View all detected information ({candidates.length - 5} more)
           </summary>
-          <div className="mt-3 space-y-3">
-            {candidates.slice(5).map(({ candidate, index }) => (
-              <div key={`${candidate.field}-more-${index}`} className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900/40">
-                <p className="text-xs font-bold text-slate-500">{getFieldLabel(candidate)}</p>
-                <p className="mt-1 text-sm leading-6 text-slate-800 dark:text-slate-200">{formatValue(candidate)}</p>
-                {!isFinalized && (
-                  <button
-                    type="button"
-                    onClick={() => onCorrect(candidate, index)}
-                    className="mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700"
-                  >
-                    <Pencil className="h-4 w-4" /> Correct detected value
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
+          {candidates.slice(5).map(renderRow)}
         </details>
       )}
 

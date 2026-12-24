@@ -47,9 +47,9 @@ def evaluate_fssai_compliance(
             rule_version=rule_ver_2026,
             field="FSSAI_INGREDIENTS",
             status=LegalStatus.NOT_APPLICABLE,
-            reason=f"Exempt under Regulation 5(2)(i) as a single-ingredient food product.{amendment_2026_info}",
+            reason=f"Officer confirmed a single-ingredient food under Regulation 5(2).{amendment_2026_info}",
             reference_date=reference_date,
-            source_reference="Food Safety and Standards (Labelling and Display) Regulations, 2020 - Regulation 5(2)(i)",
+            source_reference="Food Safety and Standards (Labelling and Display) Regulations, 2020 - Regulation 5(2)",
             source_url="https://www.fssai.gov.in"
         ))
     elif cand_ing and cand_ing.status == "DETECTED":
@@ -72,7 +72,7 @@ def evaluate_fssai_compliance(
             rule_version=rule_ver_2026,
             field="FSSAI_INGREDIENTS",
             status=LegalStatus.REVIEW_REQUIRED,
-            reason=f"Single-ingredient status context is missing; manual verification required to check if list is exempt under Regulation 5(2)(i).{amendment_2026_info}",
+            reason=f"Confirm whether the single-ingredient exception in Regulation 5(2) applies.{amendment_2026_info}",
             reference_date=reference_date,
             source_reference="Food Safety and Standards (Labelling and Display) Regulations, 2020 - Regulation 5(2)",
             source_url="https://www.fssai.gov.in"
@@ -262,14 +262,20 @@ def evaluate_fssai_compliance(
     # 5. Nutritional Info Panel (Regulation 5(3))
     cand_nut = find_cand("FSSAI_NUTRITION")
     if is_nutrition_exempt is True or package_area_exemption is True:
+        area = package_area_exemption is True
+        basis = "8(1)" if area else "5(3)(c)"
+        explanation = (
+            "Officer confirmed the small-package nutrition exemption. Verify the required information on the multi-unit package."
+            if area else "Officer confirmed the applicable food-category nutrition exemption."
+        )
         results.append(RuleEvaluationResult(
             rule_id="FSSAI_NUTRITIONAL_INFO",
             rule_version=rule_ver_2026,
             field="FSSAI_NUTRITION",
             status=LegalStatus.NOT_APPLICABLE,
-            reason=f"Exempt from nutritional facts declaration under Regulation 5(3)(b) exemptions.{amendment_2026_info}",
+            reason=f"{explanation}{amendment_2026_info}",
             reference_date=reference_date,
-            source_reference="Food Safety and Standards (Labelling and Display) Regulations, 2020 - Regulation 5(3)(b)",
+            source_reference=f"Food Safety and Standards (Labelling and Display) Regulations, 2020 - Regulation {basis}",
             source_url="https://www.fssai.gov.in"
         ))
     elif cand_nut and cand_nut.status == "DETECTED":

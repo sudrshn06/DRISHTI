@@ -130,8 +130,8 @@ def test_08_size_limit_rejected():
 def test_09_max_dimensions_rejected(mock_imdecode):
     # Mock cv2 to return an image that is 5000x5000 = 25MP > 20MP limit
     mock_imdecode.return_value = np.zeros((5000, 5000, 3), dtype=np.uint8)
-    # Give valid magic bytes
-    valid_bytes = b'\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01'
+    # Pass the real header preflight and exercise the independent decoded-size guard.
+    valid_bytes = create_dummy_image_bytes()
     res = client.post("/api/ocr/analyze", files={"image": ("large_dim.jpg", valid_bytes, "image/jpeg")})
     assert res.status_code == 400
     assert res.json()["error"]["code"] == "IMAGE_DIMENSIONS_TOO_LARGE"
@@ -211,7 +211,8 @@ def test_17_ocr_exception(mock_get_ocr):
     assert res.status_code == 500
     assert res.json()["error"]["code"] == "OCR_PROCESSING_FAILED"
 
-def test_20_21_rate_limit_and_health():
+@mock.patch("app.api.routes.ocr.analyze_image", return_value=[])
+def test_20_21_rate_limit_and_health(mock_analyze):
     # Rate limit is 10/min. Wait, earlier tests consumed some tokens! 
     # To reliably hit it, we just loop until 429.
     img_bytes = create_dummy_image_bytes()
@@ -223,6 +224,7 @@ def test_20_21_rate_limit_and_health():
             break
             
     assert status_429_seen, "Rate limit was never reached"
+    assert mock_analyze.call_count == 10
     assert res.json()["error"]["code"] == "RATE_LIMIT_EXCEEDED"
     
     # 21. Health endpoint remains usable

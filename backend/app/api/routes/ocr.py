@@ -1,8 +1,9 @@
 from datetime import datetime, timezone, date
 import uuid
+from starlette.concurrency import run_in_threadpool
 from typing import Optional
 from fastapi import APIRouter, File, UploadFile, Depends, Form
-from app.core.rate_limit import check_ocr_rate_limit
+from app.core.rate_limit import check_ocr_rate_limit, check_ocr_workload
 from app.services.image_validator import validate_and_decode_image
 from app.services.ocr_engine import analyze_image
 from app.services.candidate_extractor import extract_candidates
@@ -29,10 +30,11 @@ async def analyze_ocr(
     5. Returns a single-image result without claiming complete compliance.
     """
     # 1. Validation & Decoding
-    decoded_image, sha256_hash = validate_and_decode_image(image)
+    decoded_image, sha256_hash = await run_in_threadpool(validate_and_decode_image, image)
 
     # 2. OCR Execution
-    ocr_lines = analyze_image(decoded_image)
+    ocr_lines = await run_in_threadpool(analyze_image, decoded_image)
+    check_ocr_workload(ocr_lines)
 
     # 3. Generate Request-specific Identifiers
     inspection_id = str(uuid.uuid4())

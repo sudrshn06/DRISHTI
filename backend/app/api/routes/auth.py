@@ -15,12 +15,14 @@ from app.schemas.user import (
 from app.repositories.user_repository import UserRepository
 from app.core.security import hash_password, verify_password, create_access_token
 from app.api.deps import get_current_user, require_admin
+from app.core.rate_limit import limit_login, limit_registration
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
-@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(limit_registration)])
 async def register(
     user_in: UserRegisterRequest,
     db: Session = Depends(get_db)
@@ -60,7 +62,7 @@ async def register(
 
     return UserResponse.model_validate(user)
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=TokenResponse, dependencies=[Depends(limit_login)])
 async def login(request: LoginRequest, db: Session = Depends(get_db)):
     """
     Authenticates a user with username/email and password.

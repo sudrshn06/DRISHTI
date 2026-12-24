@@ -89,6 +89,17 @@ class ExtractedEvidenceItem(BaseModel):
     polygons: List[List[List[float]]] = Field(default_factory=list, description="Polygon vertices [[x, y], ...] if available")
 
 class InspectorContextSnapshot(BaseModel):
+    food_context: Dict[str, bool] = Field(default_factory=dict)
+
+    def food_answers(self):
+        labels = {
+            "is_single_ingredient": "Single ingredient",
+            "is_nutrition_exempt": "Nutrition exemption",
+            "veg_nonveg_exempt": "Veg/non-veg mark exemption",
+            "package_area_exemption": "Nutrition area exemption",
+        }
+        return [(label, "Yes" if self.food_context[key] else "No")
+                for key, label in labels.items() if key in self.food_context]
     product_origin: str = Field(..., description="Explicit product origin (DOMESTIC, IMPORTED, UNKNOWN)")
     regulatory_product_class: str = Field(..., description="Explicit product class (FOOD, NON_FOOD, UNKNOWN)")
     date_regulatory_regime: str = Field(..., description="Date regime (GENERAL, FOOD, CERTIFIED_SEED, COSMETIC, UNKNOWN)")

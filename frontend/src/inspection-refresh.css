@@ -348,3 +348,30 @@ body > div.fixed.inset-0 {
     padding: 22px !important;
   }
 }
+.inspection-dialog::backdrop { background: rgb(15 23 42 / 65%); }
+.inspection-dialog :is(button, select, input:not([type="checkbox"])),
+.portal-page.pb-40 :is(button, summary, label:has(input[type="file"])) {
+  min-height: 44px;
+}
+.portal-page.pb-40 :is(button, summary, input, select, textarea, [tabindex]):focus-visible,
+.portal-page.pb-40 label:has(input[type="file"]:focus-visible),
+.inspection-dialog :focus-visible {
+  outline: 3px solid #087f83;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px white;
+}
+#source-photograph, #package-photo-section, #package-information-section {
+  scroll-margin-top: 6rem;
+}
+@media (max-width: 1023px) {
+  .portal-page.pb-40 { padding-bottom: calc(11rem + env(safe-area-inset-bottom)); }
+  .portal-page.pb-40 :is(button, summary, label, input, select, textarea) {
+    scroll-margin-block: 6rem calc(10rem + env(safe-area-inset-bottom));
+  }
+  .inspection-dialog :is(textarea, input, select), .portal-page.pb-40 select { font-size: 16px; }
+  .inspection-dialog :is(form, label, select, textarea) { min-width: 0; overflow-wrap: anywhere; }
+  #source-photograph img { max-height: 45dvh; }
+}
+@media (max-height: 500px) and (max-width: 1023px) {
+  .portal-page #mobile-primary-action { position: static; }
+}

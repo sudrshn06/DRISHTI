@@ -1,7 +1,29 @@
 import { useState } from 'react';
-import { AlertCircle, CheckCircle2, User, Mail, Lock, UserCheck, ArrowRight } from 'lucide-react';
+import { AlertCircle, CheckCircle2, User, Mail, UserCheck, ArrowRight } from 'lucide-react';
 import { loginUser, registerUser, getCurrentUser } from '../../services/api';
 import drishtiFullLogo from '../../assets/branding/drishti-logo-full.png';
+
+function RegistrationPassword({ id, label, value, onChange, disabled }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-xs font-bold text-slate-700">
+        {label} {id === 'new-password' && <span className="font-normal text-slate-600">(min 8 characters)</span>}
+      </label>
+      <div className="relative">
+        <input id={id} autoComplete="new-password" type={visible ? 'text' : 'password'}
+          required minLength={8} value={value} onChange={onChange}
+          className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 pr-20 text-base" />
+        <button type="button" disabled={disabled} aria-controls={id}
+          aria-label={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
+          onClick={() => setVisible(previous => !previous)}
+          className="absolute inset-y-0 right-0 rounded-xl px-4 text-sm font-bold text-[#102a43] focus-visible:ring-2 focus-visible:ring-teal-700">
+          {visible ? 'Hide' : 'Show'}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function AuthPortal({ onAuthSuccess }) {
   const [authMode, setAuthMode] = useState('signin');
@@ -33,7 +55,8 @@ export default function AuthPortal({ onAuthSuccess }) {
       const user = await getCurrentUser();
       if (onAuthSuccess) onAuthSuccess(user);
     } catch (err) {
-      setErrorMessage(err.response?.data?.detail || err.message || 'Authentication failed. Please verify your credentials.');
+      setErrorMessage(err.response?.status === 429 ? 'Too many sign-in attempts. Wait one minute and try again.'
+        : err.response?.data?.detail || err.message || 'Authentication failed. Please verify your credentials.');
     } finally {
       setLoading(false);
     }
@@ -80,7 +103,8 @@ export default function AuthPortal({ onAuthSuccess }) {
       setSignUpForm({ fullName: '', username: '', email: '', password: '', confirmPassword: '' });
       setAuthMode('signin');
     } catch (err) {
-      setErrorMessage(err.response?.data?.detail || err.message || 'Registration failed. Please try again.');
+      setErrorMessage(err.response?.status === 429 ? 'Too many registration attempts. Wait one minute and try again.'
+        : err.response?.data?.detail || err.message || 'Registration failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -148,9 +172,9 @@ export default function AuthPortal({ onAuthSuccess }) {
           {authMode === 'signin' ? (
             <form onSubmit={handleSignIn} className="space-y-4">
               <div>
-                <label className="mb-1.5 block text-xs font-bold text-slate-700">Username or Email</label>
+                <label htmlFor="login-user" className="mb-1.5 block text-xs font-bold text-slate-700">Username or Email</label>
                 <div className="relative">
-                  <input type="text" required autoFocus value={signInForm.username} onChange={(e) => setSignInForm({ ...signInForm, username: e.target.value })} placeholder="Enter your username or email" className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-10 text-sm placeholder:text-slate-400" />
+                  <input id="login-user" type="text" required autoFocus value={signInForm.username} onChange={(e) => setSignInForm({ ...signInForm, username: e.target.value })} placeholder="Enter your username or email" className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-10 text-sm placeholder:text-slate-400" />
                   <User className="pointer-events-none absolute right-3 top-3 h-4 w-4 text-slate-400" />
                 </div>
               </div>
@@ -181,44 +205,33 @@ export default function AuthPortal({ onAuthSuccess }) {
           ) : (
             <form onSubmit={handleSignUp} className="space-y-3.5">
               <div>
-                <label className="mb-1.5 block text-xs font-bold text-slate-700">Full Name</label>
+                <label htmlFor="full-name" className="mb-1.5 block text-xs font-bold text-slate-700">Full Name</label>
                 <div className="relative">
-                  <input type="text" required autoFocus value={signUpForm.fullName} onChange={(e) => setSignUpForm({ ...signUpForm, fullName: e.target.value })} placeholder="e.g. Officer Rajesh Sharma" className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 pr-10 text-sm placeholder:text-slate-400" />
+                  <input id="full-name" type="text" required autoFocus value={signUpForm.fullName} onChange={(e) => setSignUpForm({ ...signUpForm, fullName: e.target.value })} placeholder="e.g. Officer Rajesh Sharma" className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 pr-10 text-sm placeholder:text-slate-400" />
                   <UserCheck className="pointer-events-none absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
                 </div>
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-bold text-slate-700">Username</label>
+                <label htmlFor="new-username" className="mb-1.5 block text-xs font-bold text-slate-700">Username</label>
                 <div className="relative">
-                  <input type="text" required value={signUpForm.username} onChange={(e) => setSignUpForm({ ...signUpForm, username: e.target.value })} placeholder="e.g. rajesh_sharma" className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 pr-10 text-sm placeholder:text-slate-400" />
+                  <input id="new-username" type="text" required value={signUpForm.username} onChange={(e) => setSignUpForm({ ...signUpForm, username: e.target.value })} placeholder="e.g. rajesh_sharma" className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 pr-10 text-sm placeholder:text-slate-400" />
                   <User className="pointer-events-none absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
                 </div>
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-bold text-slate-700">Official Email</label>
+                <label htmlFor="official-email" className="mb-1.5 block text-xs font-bold text-slate-700">Official Email</label>
                 <div className="relative">
-                  <input type="email" required value={signUpForm.email} onChange={(e) => setSignUpForm({ ...signUpForm, email: e.target.value })} placeholder="e.g. rajesh@drishti.gov.in" className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 pr-10 text-sm placeholder:text-slate-400" />
+                  <input id="official-email" type="email" required value={signUpForm.email} onChange={(e) => setSignUpForm({ ...signUpForm, email: e.target.value })} placeholder="e.g. rajesh@drishti.gov.in" className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 pr-10 text-sm placeholder:text-slate-400" />
                   <Mail className="pointer-events-none absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-bold text-slate-700">Password <span className="font-normal text-slate-400">(min 8 characters)</span></label>
-                <div className="relative">
-                  <input type="password" required minLength={8} value={signUpForm.password} onChange={(e) => setSignUpForm({ ...signUpForm, password: e.target.value })} placeholder="••••••••••••" className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 pr-10 text-sm placeholder:text-slate-400" />
-                  <Lock className="pointer-events-none absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-bold text-slate-700">Confirm Password</label>
-                <div className="relative">
-                  <input type="password" required minLength={8} value={signUpForm.confirmPassword} onChange={(e) => setSignUpForm({ ...signUpForm, confirmPassword: e.target.value })} placeholder="••••••••••••" className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 pr-10 text-sm placeholder:text-slate-400" />
-                  <Lock className="pointer-events-none absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
-                </div>
-              </div>
+              <RegistrationPassword id="new-password" label="Password" disabled={loading}
+                value={signUpForm.password} onChange={e => setSignUpForm({ ...signUpForm, password: e.target.value })} />
+              <RegistrationPassword id="confirm-password" label="Confirm Password" disabled={loading}
+                value={signUpForm.confirmPassword} onChange={e => setSignUpForm({ ...signUpForm, confirmPassword: e.target.value })} />
 
               <button type="submit" disabled={loading} className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#102a43] py-3 text-sm font-extrabold text-white shadow-sm hover:bg-[#163a5f] disabled:opacity-60">
                 {loading ? <><div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></div><span>Creating account...</span></> : <><span>Create Account</span><ArrowRight size={16} /></>}

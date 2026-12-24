@@ -326,7 +326,10 @@ def test_dashboard_counts_roles_context_and_complaint_wording_are_explicit() -> 
     assert "statutoryFindings.length" in inspection
     assert "regulatoryEscalationAvailable &&" in inspection
     assert "Nothing is submitted automatically." in inspection
-    assert "Officer-provided Product Origin Classification" in inspection
+    assert "<InspectionContextEditor" in inspection
+    assert "Officer-provided Product Origin Classification" in _source(
+        "frontend/src/components/inspection/InspectionContextEditor.jsx"
+    )
     assert "Business declaration" in package_card
     assert "Business Declaration" in evidence_panel
     assert "Product Origin Classification" in evidence_panel
