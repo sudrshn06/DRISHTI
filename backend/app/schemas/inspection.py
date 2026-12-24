@@ -100,6 +100,7 @@ class CaptureRecord(BaseModel):
         return candidates
 
 class InspectionSession(BaseModel):
+    revision: Optional[str] = Field(None, description="Stored revision for conditional inspection updates")
     inspection_id: str = Field(..., description="Unique identifier for the inspection session")
     reference_date: str = Field(..., description="Explicit reference date in YYYY-MM-DD format")
     product_category: str = Field(..., description="Explicit product category, e.g., ELECTRONICS")

@@ -338,7 +338,7 @@ def history_reference_case():
         session = InspectionSession(
             inspection_id=str(uuid.uuid4()), reference_date=f"2026-02-{14 + index:02d}",
             product_category="GENERIC_RETAIL_PACKAGE", capture_plan_id="plan_software_1",
-            lifecycle_status=lifecycle, capture_status="COMPLETE_EVIDENCE_CAPTURE",
+            lifecycle_status="IN_PROGRESS", capture_status="COMPLETE_EVIDENCE_CAPTURE",
             captures=[capture], aggregated_candidates=candidates,
             deterministic_aggregated_candidates=candidates, created_by_user_id=user.user_id,
         )
@@ -346,7 +346,9 @@ def history_reference_case():
         InspectionRepository.create_inspection(db, session, created_by_user_id=user.user_id)
         InspectionRepository.add_capture_and_update_inspection_state(db, session, capture)
         if lifecycle == "FINALIZED":
-            InspectionRepository.save_report_snapshot(db, generate_inspection_report(session, _default_plan))
+            session.lifecycle_status = lifecycle
+            session.report_snapshot = generate_inspection_report(session, _default_plan)
+            InspectionRepository.finalize_with_snapshot(db, session)
         sessions.append(session)
         _inspections.pop(session.inspection_id, None)
     token = create_access_token(user_id=user.user_id, role=user.role, username=user.username)

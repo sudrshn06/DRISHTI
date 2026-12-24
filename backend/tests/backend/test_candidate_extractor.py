@@ -331,10 +331,10 @@ def test_nq_conflicting_anchored():
         make_line("NET QUANTITY: 750 ml")
     ]
     candidates = extract_candidates(lines, {})
-    nq = next(c for c in candidates if c.field == "NET_QUANTITY")
-    assert nq.status == "REVIEW_REQUIRED"
-    assert nq.raw_value is not None
-    assert "conflicting" in nq.raw_value.lower()
+    observations = [c for c in candidates if c.field == "NET_QUANTITY"]
+    assert all(c.status == "REVIEW_REQUIRED" for c in observations)
+    assert {c.raw_value for c in observations} == {line.text.upper() for line in lines}
+    assert {c.normalized_value.value for c in observations} == {500, 750}
 
 def test_extract_business_multiple_roles():
     lines = [

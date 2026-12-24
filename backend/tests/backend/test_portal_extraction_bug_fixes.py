@@ -3,6 +3,25 @@ from app.schemas.ocr import OcrLine, EvidenceItem
 from app.services.candidate_extractor import extract_candidates
 from app.services.declaration_normalizer import parse_consumer_care, parse_mrp, parse_date_declaration
 
+def test_split_price_on_same_row_preserves_evidence_and_rejects_far_column():
+    heading = OcrLine(text="MRP:", confidence=.98, polygon=[[0,0],[40,0],[40,12],[0,12]])
+    for x, expected in [(46, "DETECTED"), (200, "REVIEW_REQUIRED")]:
+        amount = OcrLine(text="47.50", confidence=.94, polygon=[[x,1],[x+40,1],[x+40,12],[x,12]])
+        price = next(c for c in extract_candidates([heading, amount], {"0": "h", "1": "v"}) if c.field == "MRP")
+        assert price.status == expected
+        assert price.evidence_ids == (["h", "v"] if x == 46 else ["h"])
+
+
+def test_low_confidence_value_is_not_hidden_by_strong_label():
+    lines = [
+        OcrLine(text="Net Weight:", confidence=.99, polygon=[[0,0],[90,0],[90,12],[0,12]]),
+        OcrLine(text="287 g", confidence=.65, polygon=[[0,15],[90,15],[90,27],[0,27]]),
+    ]
+    qty = next(c for c in extract_candidates(lines, {"0": "h", "1": "v"}) if c.field == "NET_QUANTITY")
+    assert qty.status == "REVIEW_REQUIRED" and qty.confidence == .65
+    assert qty.evidence_ids == ["h", "v"]
+
+
 def test_1_phone_extracted_from_separate_consumer_care_line():
     """
     Test 1: Consumer-care phone extracted when split across lines or on contact line.

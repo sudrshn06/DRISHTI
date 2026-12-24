@@ -1,0 +1,16 @@
+{
+  "labels": [
+    [["MRP Rs 87 inclusive of all taxes", 87, "PASS"], ["Net Weight 240 g", [240,"g"], "PASS"]],
+    [["MRP Rs 124 plus GST", 124, "FAIL"], ["Net Quantity 12 boxes", [12,"boxes"], "FAIL"]],
+    [["MRP Rs 65", 65, "NOT_APPLICABLE"], ["Net Quantity 750 ml", [750,"ml"], "PASS"]],
+    [["MRP", null, "REVIEW_REQUIRED"], ["Net Weight", null, "REVIEW_REQUIRED"]],
+    [["MRP Rs 215 plus applicable taxes", 215, "FAIL"], ["Net Weight 2 kg", [2,"kg"], "PASS"]],
+    [["MRP Rs 39 inclusive of all taxes", 39, "PASS"], ["Net Quantity 18 boxes", [18,"boxes"], "FAIL"]],
+    [["MRP Rs 45.50", 45.5, "NOT_APPLICABLE"], ["Net Weight 350", [350,""], "FAIL"]],
+    [["MRP Rs 132 plus GST", 132, "FAIL"], ["Net Weight 125 g", [125,"g"], "PASS"]]
+  ],
+  "fixtures": [
+    ["coke_can.jpg", [null, "REVIEW_REQUIRED", null], [[300,"ml"], "PASS", [190,522,246,541]]],
+    ["low_quality_black_bottle.jpg", [null, "REVIEW_REQUIRED", null], [null, "REVIEW_REQUIRED", null]]
+  ]
+}

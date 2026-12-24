@@ -314,7 +314,7 @@ const MultiViewInspection = ({
     setUploadingView(viewId);
     setError('');
     try {
-      const result = await uploadCapture(session.inspection_id, viewId, file);
+      const result = await uploadCapture(session.inspection_id, viewId, file, session.revision);
       
       const newCapture = result.captures?.filter(c => c.view_id === viewId).slice(-1)[0];
       if (newCapture) {
@@ -379,7 +379,7 @@ const MultiViewInspection = ({
     setContextUpdating(true);
     setError('');
     try {
-      const result = await updateInspectionContext(session.inspection_id, updates);
+      const result = await updateInspectionContext(session.inspection_id, updates, session.revision);
       setSession(result);
       setLastSavedAt(new Date());
     } catch (err) {
@@ -393,7 +393,7 @@ const MultiViewInspection = ({
     setFinalizing(true);
     setError('');
     try {
-      const result = await finalizeInspection(session.inspection_id);
+      const result = await finalizeInspection(session.inspection_id, session.revision);
       setSession(result);
       setShowFinalizeModal(false);
       setReportApproved(false);
@@ -410,7 +410,7 @@ const MultiViewInspection = ({
     setReviewSaving(true);
     setError('');
     try {
-      const result = await confirmPackageInformation(session.inspection_id);
+      const result = await confirmPackageInformation(session.inspection_id, session.revision);
       setSession(result);
       setLastSavedAt(new Date());
     } catch (err) {
@@ -443,7 +443,7 @@ const MultiViewInspection = ({
     setCorrectionSaving(true);
     setCorrectionError('');
     try {
-      const result = await correctDeclaration(session.inspection_id, correction);
+      const result = await correctDeclaration(session.inspection_id, correction, session.revision);
       setSession(result);
       setReportApproved(false);
       setCorrectionItem(null);

@@ -17,6 +17,9 @@ from app.schemas.ocr import (
 )
 
 def test_parse_mrp():
+    assert parse_mrp("MRP Rs. -24").amount == -24
+    assert parse_mrp("MRP 320 g") is None
+    assert parse_mrp("Offers 12 months") is None
     # Test valid MRPs
     assert parse_mrp("MRP ₹120") == MrpNormalized(currency="INR", amount=120.0)
     assert parse_mrp("MRP Rs.120") == MrpNormalized(currency="INR", amount=120.0)

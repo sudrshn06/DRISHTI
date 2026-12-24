@@ -1,7 +1,8 @@
 import re
+from statistics import median
 from typing import List, Dict, Any
 
-from app.schemas.ocr import OcrLine, FieldCandidate, NetQuantityNormalized
+from app.schemas.ocr import OcrLine, FieldCandidate
 from app.services.declaration_normalizer import (
     parse_mrp,
     parse_net_quantity,
@@ -35,6 +36,7 @@ def extract_candidates(
         )
     }
     date_candidates = []
+    prices = []
     business_candidates = []
     country_candidates = []
     common_name_candidates = []
@@ -56,7 +58,7 @@ def extract_candidates(
                 h = max(ys) - min(ys)
                 if h > 0:
                     heights.append(h)
-    median_line_height = float(sum(heights) / len(heights)) if heights else 15.0 # fallback
+    median_line_height = median(heights) if heights else 15.0
 
     def get_line_bbox(l: OcrLine):
         if not l.polygon or len(l.polygon) < 2:
@@ -88,7 +90,7 @@ def extract_candidates(
             or "MRP" in t or "MAXIMUM RETAIL PRICE" in t
             or "UNIT SALE PRICE" in t or "USP" in t
             or "CONSUMER CARE" in t or "CUSTOMER CARE" in t or "TOLL FREE" in t or "CONTACT" in t
-            or "INGREDIENTS" in t or "NUTRITION" in t
+            or "INGREDIENTS" in t or "NUTRITION" in t or "ALLERGEN" in t or "ALLERGY" in t
             or "LICENSE" in t or "LIC. NO" in t or "LIC NO" in t or "FSSAI" in t
             or "BARCODE" in t
             or "COUNTRY OF ORIGIN" in t or "COUNTRY OF MANUFACTURE" in t or "COUNTRY OF ASSEMBLY" in t
@@ -96,6 +98,20 @@ def extract_candidates(
             or bool(re.search(r"^(?:COMMON|GENERIC)\s*NAME\s*:", t)) or bool(re.search(r"^NAME\s*OF\s*(?:THE\s*)?COMMODITY\s*:", t)) or bool(re.search(r"^COMMODITY\s*:", t)) or bool(re.search(r"^PRODUCT\s*NAME\s*:", t))
             or bool(re.search(r"^(?:BRAND|TRADE\s*MARK)\s*:", t)) or bool(re.search(r"\bBRAND\s*NAME\s*:", t))
             or "QR" in t or "SCAN" in t
+        )
+
+    def adjacent_value(heading, following):
+        left, right, top, bottom = get_line_bbox(heading)
+        x1, x2, y1, y2 = get_line_bbox(following)
+        overlap = min(right, x2) - max(left, x1)
+        row_height = min(bottom - top, y2 - y1)
+        if row_height > 0 and min(bottom, y2) - max(top, y1) >= 0.6 * row_height:
+            if 0 <= x1 - right <= 1.5 * min(row_height, median_line_height):
+                return True
+        return (
+            min(right - left, x2 - x1) > 0
+            and overlap >= 0.1 * min(right - left, x2 - x1)
+            and top <= y1 <= bottom + 2.5 * median_line_height
         )
 
     consumed_date_indices = set()
@@ -114,8 +130,6 @@ def extract_candidates(
             lookahead_confidence = [current_confidence]
             consumed_count = 0
             
-            curr_xmin, curr_xmax, curr_ymin, curr_ymax = get_line_bbox(line)
-            last_ymax = curr_ymax
             
             for j in range(1, max_lines + 1):
                 if i + j < num_lines:
@@ -123,83 +137,40 @@ def extract_candidates(
                     if is_declaration_heading(next_line.text):
                         break
                     
-                    next_xmin, next_xmax, next_ymin, next_ymax = get_line_bbox(next_line)
-                    
-                    # R4: Prevent Boundary Contamination
-                    # 1. Vertical gap
-                    if next_ymin - last_ymax > 2.5 * median_line_height:
+                    if not adjacent_value(lines[i + j - 1], next_line):
                         break
-                    # 2. Horizontal overlap (column split check)
-                    if curr_xmax > curr_xmin and next_xmax > next_xmin:
-                        overlap_w = min(curr_xmax, next_xmax) - max(curr_xmin, next_xmin)
-                        curr_w = curr_xmax - curr_xmin
-                        next_w = next_xmax - next_xmin
-                        min_w = min(curr_w, next_w)
-                        if min_w > 0 and overlap_w < 0.1 * min_w:
-                            break
                     
                     lookahead_text += "\n" + next_line.text
                     next_ev_id = evidence_map.get(str(i + j))
                     if next_ev_id and next_ev_id not in lookahead_evidence:
                         lookahead_evidence.append(next_ev_id)
                     lookahead_confidence.append(next_line.confidence)
-                    last_ymax = next_ymax
                     consumed_count = j
             
-            avg_conf = sum(lookahead_confidence) / len(lookahead_confidence) if lookahead_confidence else 0
-            return lookahead_text, lookahead_evidence, avg_conf, consumed_count
+            return lookahead_text, lookahead_evidence, min(lookahead_confidence), consumed_count
 
-        # --- MRP ---
-        if "MRP" in text or "MAXIMUM RETAIL PRICE" in text or "RS" in text or "₹" in text:
-            parsed_mrp = parse_mrp(text)
-            lookahead_mrp_text = None
-            lookahead_mrp_ev = None
-            lookahead_mrp_conf = None
-            
-            if not parsed_mrp and ("MRP" in text or "MAXIMUM RETAIL PRICE" in text or "₹" in text or "RS" in text):
-                lookahead_mrp_text, lookahead_mrp_ev, lookahead_mrp_conf, consumed = get_lookahead_text(max_lines=2)
-                parsed_mrp = parse_mrp(lookahead_mrp_text)
-                if parsed_mrp:
-                    for offset in range(1, consumed + 1):
-                        used_line_indices.add(i + offset)
-                
-            if parsed_mrp:
-                cand = candidates["MRP"]
-                use_conf = lookahead_mrp_conf if (lookahead_mrp_text and lookahead_mrp_conf is not None) else current_confidence
-                use_raw = lookahead_mrp_text if lookahead_mrp_text else line.text
-                use_ev = lookahead_mrp_ev if lookahead_mrp_ev else ([evidence_id] if evidence_id else [])
-                substantive_text = re.sub(
-                    r"\b(?:M\.?R\.?P\.?|MAXIMUM\s+RETAIL\s+PRICE)\b",
-                    "",
-                    use_raw,
-                    flags=re.IGNORECASE,
-                ).strip(" \t\r\n:.-")
-                cand.status = "DETECTED" if use_conf >= 0.8 and substantive_text else "REVIEW_REQUIRED"
-                cand.normalized_value = parsed_mrp
-                cand.raw_value = use_raw
-                cand.confidence = use_conf
-                for ev in use_ev:
-                    if ev not in cand.evidence_ids:
-                        cand.evidence_ids.append(ev)
-            elif ("MRP" in text or "MAXIMUM RETAIL PRICE" in text) and candidates["MRP"].status == "NOT_DETECTED":
-                # A reliable declaration label/wording remains observed even
-                # when its numeric component is structurally unparseable.
-                cand = candidates["MRP"]
-                use_raw = lookahead_mrp_text if lookahead_mrp_text else line.text
-                use_conf = lookahead_mrp_conf if lookahead_mrp_conf is not None else current_confidence
-                use_ev = lookahead_mrp_ev if lookahead_mrp_ev else ([evidence_id] if evidence_id else [])
-                substantive_text = re.sub(
-                    r"\b(?:M\.?R\.?P\.?|MAXIMUM\s+RETAIL\s+PRICE)\b",
-                    "",
-                    use_raw,
-                    flags=re.IGNORECASE,
-                ).strip(" \t\r\n:.-")
-                cand.status = "DETECTED" if use_conf >= 0.8 and substantive_text else "REVIEW_REQUIRED"
-                cand.raw_value = use_raw
-                cand.confidence = use_conf
-                for ev in use_ev:
-                    if ev not in cand.evidence_ids:
-                        cand.evidence_ids.append(ev)
+        # Keep each price and its own evidence until conflict aggregation.
+        label = re.search(r"\b(?:M\.?\s*R\.?\s*P\b|MAXIMUM\s+RETAIL\s+PRICE\b)", text)
+        if label or re.match(r"^(?:RS\.?|INR|₹)\s*\d", text.strip()):
+            raw = line.text
+            ids = [evidence_id] if evidence_id else []
+            confidence = current_confidence
+            price = parse_mrp(raw)
+            if label and not price and i + 1 < len(lines):
+                joined, joined_ids, _, consumed = get_lookahead_text(max_lines=1)
+                if consumed and re.match(r"^\s*(?:RS\.?|INR|₹)?\s*-?\d", lines[i+1].text, re.I):
+                    price = parse_mrp(joined)
+                    if price:
+                        raw, ids = joined, joined_ids
+                        confidence = min(confidence, lines[i+1].confidence)
+                        used_line_indices.add(i + 1)
+            if label or price:
+                tax_extra = re.search(r"\b(?:PLUS\s+(?:GST|TAXES?)|(?:GST|TAXES?)\s+EXTRA)\b", text)
+                reliable = label and confidence >= 0.8 and (price or tax_extra)
+                prices.append(FieldCandidate(
+                    field="MRP", status="DETECTED" if reliable else "REVIEW_REQUIRED",
+                    raw_value=raw, normalized_value=price, confidence=confidence, evidence_ids=ids,
+                ))
 
         # --- UNIT SALE PRICE ---
         # Look for explicit USP text or price/unit formats like Rs 10/kg
@@ -554,7 +525,8 @@ def extract_candidates(
             for j in range(1, 4):
                 if i + j < num_lines:
                     next_line = lines[i + j]
-                    if is_declaration_heading(next_line.text) or not is_contact_related(next_line.text):
+                    if (is_declaration_heading(next_line.text) or not is_contact_related(next_line.text)
+                            or not adjacent_value(lines[i+j-1], next_line)):
                         break
                     lookahead_text += " " + next_line.text
                     next_ev_id = evidence_map.get(str(i + j))
@@ -562,22 +534,24 @@ def extract_candidates(
                         lookahead_ev.append(next_ev_id)
                     lookahead_conf.append(next_line.confidence)
             
-            avg_conf = sum(lookahead_conf) / len(lookahead_conf) if lookahead_conf else 0
+            contact_confidence = min(lookahead_conf)
             parsed_cc = parse_consumer_care(lookahead_text)
             
             if parsed_cc:
                 cand = candidates["CONSUMER_CARE"]
                 # Merge if existing subfield was already detected
                 if cand.normalized_value and hasattr(cand.normalized_value, "email") and hasattr(cand.normalized_value, "phone"):
+                    if cand.confidence is not None:
+                        contact_confidence = min(contact_confidence, cand.confidence)
                     from app.schemas.ocr import ConsumerCareNormalized
                     merged_email = parsed_cc.email or cand.normalized_value.email
                     merged_phone = parsed_cc.phone or cand.normalized_value.phone
                     parsed_cc = ConsumerCareNormalized(email=merged_email, phone=merged_phone)
                 
-                cand.status = "DETECTED" if avg_conf >= 0.8 else "REVIEW_REQUIRED"
+                cand.status = "DETECTED" if contact_confidence >= 0.8 else "REVIEW_REQUIRED"
                 cand.normalized_value = parsed_cc
                 cand.raw_value = lookahead_text
-                cand.confidence = avg_conf
+                cand.confidence = contact_confidence
                 for ev in lookahead_ev:
                     if ev not in cand.evidence_ids:
                         cand.evidence_ids.append(ev)
@@ -589,61 +563,23 @@ def extract_candidates(
                 if evidence_id and evidence_id not in cand.evidence_ids:
                     cand.evidence_ids.append(evidence_id)
 
-    final_candidates = list(candidates.values())
+    if prices:
+        candidates.pop("MRP")
+    final_candidates = prices + list(candidates.values())
     
     # Process collected NET_QUANTITY candidates
     anchored_nqs = [nq for nq in collected_nqs if nq["is_anchored"]]
     standalone_nqs = [nq for nq in collected_nqs if not nq["is_anchored"]]
     
-    if anchored_nqs:
-        # Check for conflicts
-        first_parsed = anchored_nqs[0]["parsed"]
-        has_conflict = False
-        
-        if isinstance(first_parsed, NetQuantityNormalized):
-            first_val = first_parsed.model_dump()
-            for nq in anchored_nqs[1:]:
-                parsed = nq["parsed"]
-                if isinstance(parsed, NetQuantityNormalized) and parsed.model_dump() != first_val:
-                    has_conflict = True
-                    break
-        
-        if has_conflict:
-            conflict_ev_ids: List[str] = []
-            for nq in anchored_nqs:
-                for ev in nq["evidence_ids"]:
-                    if isinstance(ev, str) and ev not in conflict_ev_ids:
-                        conflict_ev_ids.append(ev)
-                        
+    if anchored_nqs or standalone_nqs:
+        conflicting = len({nq["parsed"].model_dump_json() for nq in anchored_nqs}) > 1
+        for nq in anchored_nqs or standalone_nqs:
             final_candidates.append(FieldCandidate(
                 field="NET_QUANTITY",
-                status="REVIEW_REQUIRED",
-                raw_value="Multiple conflicting anchored declarations",
-                evidence_ids=conflict_ev_ids
+                status="DETECTED" if nq["is_anchored"] and not conflicting and nq["confidence"] >= 0.8 else "REVIEW_REQUIRED",
+                normalized_value=nq["parsed"], raw_value=nq["text"],
+                confidence=nq["confidence"], evidence_ids=nq["evidence_ids"],
             ))
-        else:
-            nq = anchored_nqs[0]
-            nq_ev_ids: List[str] = [str(ev) for ev in nq["evidence_ids"]]
-            final_candidates.append(FieldCandidate(
-                field="NET_QUANTITY",
-                status="DETECTED" if float(nq["confidence"]) >= 0.8 else "REVIEW_REQUIRED",
-                normalized_value=nq["parsed"],
-                raw_value=str(nq["text"]),
-                confidence=float(nq["confidence"]),
-                evidence_ids=nq_ev_ids
-            ))
-    elif standalone_nqs:
-        # Standalone evidence without context must NOT automatically become DETECTED
-        nq = standalone_nqs[0]
-        nq_ev_ids: List[str] = [str(ev) for ev in nq["evidence_ids"]]
-        final_candidates.append(FieldCandidate(
-            field="NET_QUANTITY",
-            status="REVIEW_REQUIRED",
-            normalized_value=nq["parsed"],
-            raw_value=str(nq["text"]),
-            confidence=float(nq["confidence"]),
-            evidence_ids=nq_ev_ids
-        ))
     elif collected_nq_failures:
         # Keyword detected but value couldn't be parsed
         fail = collected_nq_failures[0]
@@ -846,6 +782,8 @@ def extract_candidates(
     # ----------------------------------------------------
     fssai_lic_observations = []
     veg_nonveg = None
+    veg_confidence = 1.0
+    nutrition_confidence = 1.0
     ingredients_statement = None
     ingredients_tokens = []
     allergen_statement = None
@@ -856,6 +794,12 @@ def extract_candidates(
     ing_evidence_ids = []
     all_evidence_ids = []
     nut_evidence_ids = []
+
+    def food_section_boundary(text):
+        return is_declaration_heading(text) or re.match(
+            r"^\s*(?:BATCH|LOT|PRICE|SAVE|OFFER|CONTAINS|MAY CONTAIN|ENERGY|PROTEIN|SODIUM|FAT|CARBOHYDRATES?)\b",
+            text, re.I,
+        )
     
     lic_capture_ids = []
     veg_capture_ids = []
@@ -870,57 +814,45 @@ def extract_candidates(
         
         # 1. Licence number. Anchored malformed numbers are preserved for the
         # FOOD-scoped deterministic format validator instead of disappearing.
-        clean_lic_digits = re.sub(r"[^\d]", "", line_text)
-        if lic_match := re.search(r"\b([12]\d{13})\b", clean_lic_digits):
+        anchor = re.search(r"\bFSSAI(?=\b|\d)", line_text_upper)
+        if anchor:
+            tail = line_text_upper[anchor.end():].strip(" :.-")
+            tail = re.sub(r"^(?:LIC(?:EN[CS]E)?\.?\s*)?(?:NO\.?|NUMBER)?\s*[:#-]?\s*", "", tail)
+            digits = re.match(r"(\d+(?:[ \t-]+\d+)*)\b(?=$|\s+[A-Z]|[,;|])", tail)
+            value = re.sub(r"\D", "", digits[1]) if digits else None
+            ids = [ev_id] if ev_id else []
+            confidence = line.confidence
+            if not tail and idx + 1 < len(lines):
+                following = lines[idx + 1]
+                if adjacent_value(line, following) and re.fullmatch(r"\s*\d(?:[ -]*\d){13}\s*", following.text):
+                    value = re.sub(r"\D", "", following.text)
+                    confidence = min(confidence, following.confidence)
+                    if next_id := evidence_map.get(str(idx + 1)):
+                        ids.append(next_id)
             fssai_lic_observations.append({
-                "value": lic_match.group(1),
-                "confidence": line.confidence,
-                "evidence_ids": [ev_id] if ev_id else [],
+                "value": value, "raw_value": line_text,
+                "confidence": confidence, "evidence_ids": ids,
             })
-        elif any(k in line_text_upper for k in ["FSSAI", "LIC NO", "LIC. NO", "LICENCE NO", "LICENSE NO"]):
-            anchored_digits = re.sub(r"\D", "", line_text)
-            if anchored_digits:
-                fssai_lic_observations.append({
-                    "value": anchored_digits,
-                    "confidence": line.confidence,
-                    "evidence_ids": [ev_id] if ev_id else [],
-                })
-            elif idx + 1 < len(lines):
-                next_clean = re.sub(r"[^\d]", "", lines[idx + 1].text)
-                if next_clean:
-                    next_evidence = [ev_id] if ev_id else []
-                    next_ev = evidence_map.get(str(idx + 1))
-                    if next_ev and next_ev not in next_evidence:
-                        next_evidence.append(next_ev)
-                    fssai_lic_observations.append({
-                        "value": next_clean,
-                        "confidence": (line.confidence + lines[idx + 1].confidence) / 2,
-                        "evidence_ids": next_evidence,
-                    })
-            else:
-                fssai_lic_observations.append({
-                    "value": None,
-                    "raw_value": line_text,
-                    "confidence": line.confidence,
-                    "evidence_ids": [ev_id] if ev_id else [],
-                })
 
         # 2. Veg / Non Veg
         if veg_match := re.search(r"\b(100%\s*VEGETARIAN|100%\s*VEG|PURE\s*VEGETARIAN|PURE\s*VEG|VEGETARIAN|NON[- ]VEGETARIAN|VEG|NON[- ]VEG|GREEN\s*DOT|BROWN\s*DOT|BROWN\s*TRIANGLE|GREEN\s*CIRCLE)\b", line_text_upper):
             veg_nonveg = veg_match.group(1)
+            veg_confidence = min(veg_confidence, line.confidence)
             if ev_id and ev_id not in veg_evidence_ids:
                 veg_evidence_ids.append(ev_id)
                 
         # 3. Ingredients
-        if "INGREDIENT" in line_text_upper and not ingredients_statement:
+        if re.search(r"\bINGREDIENTS?\b", line_text_upper) and not ingredients_statement:
             ing_text_parts = [line_text]
+            ingredient_confidence = line.confidence
             if ev_id:
                 ing_evidence_ids.append(ev_id)
             for j in range(1, 8):
                 if idx + j < len(lines):
                     next_l = lines[idx + j]
-                    if is_declaration_heading(next_l.text):
+                    if food_section_boundary(next_l.text) or not adjacent_value(lines[idx + j - 1], next_l):
                         break
+                    ingredient_confidence = min(ingredient_confidence, next_l.confidence)
                     ing_text_parts.append(next_l.text.strip())
                     next_ev = evidence_map.get(str(idx + j))
                     if next_ev and next_ev not in ing_evidence_ids:
@@ -928,21 +860,23 @@ def extract_candidates(
             
             full_ing_text = " ".join(ing_text_parts)
             ingredients_statement = full_ing_text
-            clean_text = re.sub(r"(?i)^ingredients\s*:\s*", "", full_ing_text)
+            clean_text = re.split(r"(?i)\bingredients?\b", full_ing_text, maxsplit=1)[1].strip(" :.-")
             tokens = [t.strip() for t in re.split(r"[,;.]", clean_text) if t.strip()]
-            if tokens:
+            if re.search(r"[^\W\d_]{2}", clean_text):
                 ingredients_tokens.extend(tokens)
 
         # 4. Allergen warning
         if any(keyword in line_text_upper for keyword in ["CONTAINS WHEAT", "CONTAINS MILK", "ALLERGEN", "ALLERGY ADVICE", "MAY CONTAIN"]) and not allergen_statement:
             all_text_parts = [line_text]
+            allergen_confidence = line.confidence
             if ev_id:
                 all_evidence_ids.append(ev_id)
             for j in range(1, 4):
                 if idx + j < len(lines):
                     next_l = lines[idx + j]
-                    if is_declaration_heading(next_l.text):
+                    if food_section_boundary(next_l.text) or not adjacent_value(lines[idx + j - 1], next_l):
                         break
+                    allergen_confidence = min(allergen_confidence, next_l.confidence)
                     all_text_parts.append(next_l.text.strip())
                     next_ev = evidence_map.get(str(idx + j))
                     if next_ev and next_ev not in all_evidence_ids:
@@ -952,6 +886,7 @@ def extract_candidates(
         # 5. Nutrition declaration
         if any(keyword in line_text_upper for keyword in ["NUTRITION", "NUTRITIONAL", "ENERGY", "PROTEIN", "CARBOHYDRATE", "FAT", "SATURATED FAT", "TRANS FAT", "SODIUM", "ADDED SUGAR", "TOTAL SUGAR"]):
             nutrition_detected = True
+            nutrition_confidence = min(nutrition_confidence, line.confidence)
             nut_text_lines.append(line_text)
             if ev_id and ev_id not in nut_evidence_ids:
                 nut_evidence_ids.append(ev_id)
@@ -985,7 +920,8 @@ def extract_candidates(
     if veg_nonveg:
         final_candidates.append(FieldCandidate(
             field="FSSAI_VEG_NONVEG",
-            status="DETECTED",
+            status="DETECTED" if veg_confidence >= 0.8 else "REVIEW_REQUIRED",
+            confidence=veg_confidence,
             raw_value=veg_nonveg,
             evidence_ids=veg_evidence_ids,
             capture_ids=veg_capture_ids
@@ -996,7 +932,8 @@ def extract_candidates(
     if ingredients_statement:
         final_candidates.append(FieldCandidate(
             field="FSSAI_INGREDIENTS",
-            status="DETECTED",
+            status="DETECTED" if ingredients_tokens and ingredient_confidence >= 0.8 else "REVIEW_REQUIRED",
+            confidence=ingredient_confidence,
             raw_value=ingredients_statement,
             normalized_value="; ".join(ingredients_tokens) if ingredients_tokens else None,
             evidence_ids=ing_evidence_ids,
@@ -1006,9 +943,15 @@ def extract_candidates(
         final_candidates.append(FieldCandidate(field="FSSAI_INGREDIENTS", status="NOT_DETECTED"))
 
     if allergen_statement:
+        content = re.sub(
+            r"(?i)^(?:allergens?(?:\s+(?:advice|information|warning|statement))?|allergy advice)\s*[:.-]?\s*",
+            "", allergen_statement,
+        )
+        content = re.sub(r"(?i)^(?:may\s+)?contains?\b", "", content)
         final_candidates.append(FieldCandidate(
             field="FSSAI_ALLERGENS",
-            status="DETECTED",
+            status="DETECTED" if allergen_confidence >= 0.8 and re.search(r"[^\W\d_]{2}", content) else "REVIEW_REQUIRED",
+            confidence=allergen_confidence,
             raw_value=allergen_statement,
             evidence_ids=all_evidence_ids,
             capture_ids=all_capture_ids
@@ -1019,7 +962,10 @@ def extract_candidates(
     if nutrition_detected:
         final_candidates.append(FieldCandidate(
             field="FSSAI_NUTRITION",
-            status="DETECTED",
+            confidence=nutrition_confidence,
+            status="DETECTED" if nutrition_confidence >= 0.8 and any(re.search(r"\d", t) and re.search(
+                r"ENERGY|PROTEIN|CARBOHYDRATE|FAT|SODIUM|SUGAR", t, re.I
+            ) for t in nut_text_lines) else "REVIEW_REQUIRED",
             raw_value=" | ".join(nut_text_lines) if nut_text_lines else "Nutritional Facts Panel Detected",
             evidence_ids=nut_evidence_ids,
             capture_ids=nut_capture_ids
