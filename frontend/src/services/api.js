@@ -58,17 +58,20 @@ export const getWorkflowSummary = async (inspectionId) => {
   return response.data;
 };
 
-export const finalizeInspection = async (inspectionId) => {
-  const response = await api.post(`/inspections/${inspectionId}/finalize`);
+const editParams = revision => ({ expected_revision: revision });
+
+export const finalizeInspection = async (inspectionId, revision) => {
+  const response = await api.post(`/inspections/${inspectionId}/finalize`, null, { params: editParams(revision) });
   return response.data;
 };
 
-export const uploadCapture = async (inspectionId, viewId, file) => {
+export const uploadCapture = async (inspectionId, viewId, file, revision) => {
   const formData = new FormData();
   formData.append('view_id', viewId);
   formData.append('image', file);
   
   const response = await api.post(`/inspections/${inspectionId}/captures`, formData, {
+    params: editParams(revision),
     headers: {
       'Content-Type': 'multipart/form-data',
     },
@@ -86,18 +89,18 @@ export const getCaptureImage = async (inspectionId, captureId) => {
     : new Blob([response.data], { type: response.headers['content-type'] || 'image/jpeg' });
 };
 
-export const confirmPackageInformation = async (inspectionId) => {
-  const response = await api.post(`/inspections/${inspectionId}/package-information/review`);
+export const confirmPackageInformation = async (inspectionId, revision) => {
+  const response = await api.post(`/inspections/${inspectionId}/package-information/review`, null, { params: editParams(revision) });
   return response.data;
 };
 
-export const correctDeclaration = async (inspectionId, correction) => {
-  const response = await api.post(`/inspections/${inspectionId}/declaration-corrections`, correction);
+export const correctDeclaration = async (inspectionId, correction, revision) => {
+  const response = await api.post(`/inspections/${inspectionId}/declaration-corrections`, correction, { params: editParams(revision) });
   return response.data;
 };
 
-export const updateInspectionContext = async (inspectionId, contextData) => {
-  const response = await api.put(`/inspections/${inspectionId}/context`, contextData);
+export const updateInspectionContext = async (inspectionId, contextData, revision) => {
+  const response = await api.put(`/inspections/${inspectionId}/context`, contextData, { params: editParams(revision) });
   return response.data;
 };
 

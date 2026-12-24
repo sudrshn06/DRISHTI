@@ -62,6 +62,31 @@ def _field(candidates: list[FieldCandidate], field: str) -> FieldCandidate:
     return next(candidate for candidate in candidates if candidate.field == field)
 
 
+def test_agreement_does_not_hide_another_ocr_price_or_weak_confidence():
+    gemini = _analysis(mrp=MrpObservation(
+        raw_text="MRP Rs 110", amount=110, currency="INR", confidence=.98,
+        uncertain=False, contradiction=False, evidence_note="Explicit price",
+    ))
+    price = FieldCandidate(
+        field="MRP", status="REVIEW_REQUIRED", raw_value="MRP Rs 110",
+        normalized_value=MrpNormalized(currency="INR", amount=110),
+        evidence_ids=["weak"], confidence=.52,
+    )
+    weak = _field(_reconcile([price], gemini), "MRP")
+    assert weak.status == "REVIEW_REQUIRED" and weak.confidence == .52
+    price.status, price.confidence = "DETECTED", .96
+    different = price.model_copy(update={
+        "raw_value": "MRP Rs 119", "evidence_ids": ["second"],
+        "normalized_value": MrpNormalized(currency="INR", amount=119),
+    })
+    for observations in ([price, different], [different, price]):
+        result = _field(_reconcile(observations, gemini), "MRP")
+        assert result.status == "REVIEW_REQUIRED"
+        assert result.reconciliation_reason == "PROVIDER_CONFLICT"
+        assert result.normalized_value is None
+        assert set(result.evidence_ids) == {"weak", "second"}
+
+
 def test_paddle_and_gemini_agreement_produces_high_confidence_candidate():
     paddle = [FieldCandidate(
         field="MRP",

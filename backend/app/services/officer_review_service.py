@@ -179,9 +179,19 @@ def rebuild_authoritative_candidates(session: InspectionSession) -> None:
 
 def _review_basis_payload(session: InspectionSession) -> dict:
     return {
+        "assessment": session.model_dump(mode="json", include={
+            "inspection_id", "reference_date", "product_category", "product_origin",
+            "regulatory_product_class", "date_regulatory_regime", "date_package_exemption",
+            "is_electronic", "package_structure", "alcohol_context", "capture_plan_id",
+            "capture_status", "evidence_sufficiency", "rule_evaluations",
+            "food_label_evaluations", "visual_rule_evaluations", "required_context",
+        }),
+        "ruleset": session.reproducibility.ruleset_identifier if session.reproducibility else None,
+        "dismissed": sorted(session.dismissed_clarifications or []),
         "captures": [
             {
                 "capture_id": capture.capture_id,
+                "view_id": capture.view_id,
                 "image_sha256": capture.image_sha256,
                 "field_candidates": [
                     candidate.model_dump(mode="json")

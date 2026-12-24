@@ -286,6 +286,12 @@ def _reconciled_candidate(
         None,
     )
     disagreement = bool(meaningful and not (agreement or context_match or partial))
+    if field in {"MRP", "NET_QUANTITY", "FSSAI_LICENCE"}:
+        # Agreement with one observation cannot resolve another printed value.
+        disagreement = any(
+            not _values_agree(candidate.normalized_value, gemini_value)
+            for candidate in meaningful
+        )
 
     if observation.contradiction or disagreement:
         reason = "PROVIDER_CONFLICT"
@@ -311,7 +317,9 @@ def _reconciled_candidate(
         raw_value = _display_value(field, observation)
 
     paddle_confidences = [candidate.confidence for candidate in active if candidate.confidence is not None]
-    confidence = min([observation.confidence, *paddle_confidences]) if (agreement or context_match) and paddle_confidences else observation.confidence
+    confidence = min([observation.confidence, *paddle_confidences])
+    if confidence < 0.8:
+        status = "REVIEW_REQUIRED"
     evidence_ids = list(dict.fromkeys(
         evidence_id for candidate in active for evidence_id in candidate.evidence_ids
     ))

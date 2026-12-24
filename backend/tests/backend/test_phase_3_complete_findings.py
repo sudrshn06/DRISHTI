@@ -96,6 +96,72 @@ def _line(text, confidence=0.98):
     )
 
 
+def test_mrp_uses_only_price_line_evidence():
+    lines = [_line("Net wt 240 g MRP Rs. 87"), _line("Offers 12 months")]
+    candidates = extract_candidates(lines, {"0": "price", "1": "other"})
+    price = next(c for c in candidates if c.field == "MRP")
+    assert price.normalized_value.amount == 87
+    assert price.evidence_ids == ["price"]
+    assert price.raw_value == lines[0].text
+
+
+def _observations(field, *texts):
+    return [c for c in extract_candidates(
+        [_line(t) for t in texts], {str(i): str(i) for i in range(len(texts))}
+    ) if c.field == field]
+
+
+def test_promotional_amount_cannot_replace_mrp():
+    price, = _observations("MRP", "MRP Rs. 87", "Save Rs. 10")
+    assert price.normalized_value.amount == 87
+    assert price.evidence_ids == ["0"]
+
+
+def test_unrelated_numbers_are_not_food_licences():
+    for texts in [("Barcode 12345678901234",), ("FSSAI", "MRP Rs. 87"), ("FSSAI", "12345678")]:
+        assert all(c.status != "DETECTED" for c in _observations("FSSAI_LICENCE", *texts))
+    licence, = _observations("FSSAI_LICENCE", "FSSAI Lic. No.", "12345678901234")
+    assert licence.status == "DETECTED" and licence.evidence_ids == ["0", "1"]
+
+
+def test_food_headings_do_not_borrow_unrelated_text():
+    for field, heading in [("FSSAI_INGREDIENTS", "Ingredients:"), ("FSSAI_ALLERGENS", "Allergens:")]:
+        candidate, = _observations(field, heading, "Batch No: AB123")
+        assert candidate.status == "REVIEW_REQUIRED"
+        assert candidate.evidence_ids == ["0"]
+    lines = [_line("Ingredients: wheat, salt", confidence=0.43)]
+    assert next(c for c in extract_candidates(lines, {}) if c.field == "FSSAI_INGREDIENTS").status == "REVIEW_REQUIRED"
+
+
+def test_licence_does_not_borrow_number_from_other_column():
+    number = _line("12345678901234")
+    number.polygon = [[x + 300, y] for x, y in number.polygon]
+    candidates = extract_candidates([_line("FSSAI"), number], {"0": "heading", "1": "barcode"})
+    licence = next(c for c in candidates if c.field == "FSSAI_LICENCE")
+    assert licence.status == "REVIEW_REQUIRED"
+    assert licence.evidence_ids == ["heading"]
+
+
+def test_empty_headings_require_review():
+    for field, heading in [("FSSAI_INGREDIENTS", "Ingredients:"), ("FSSAI_ALLERGENS", "Allergen advice:"),
+                           ("FSSAI_NUTRITION", "Nutrition Facts"), ("MRP", "MRP (inclusive of all taxes)")]:
+        assert _observations(field, heading)[0].status == "REVIEW_REQUIRED"
+    session = _session_from_lines([_line("Ingredients:")], regulatory_class="FOOD")
+    assert _finding(session, "FSSAI_INGREDIENTS_DECLARATION", food=True).status == LegalStatus.REVIEW_REQUIRED
+
+
+def test_same_capture_conflicts_preserve_individual_sources():
+    for field, lines in [("MRP", ["MRP Rs 87", "MRP Rs 95"]),
+                         ("NET_QUANTITY", ["Net wt 230 g", "Net wt 340 g"])]:
+        candidates = _observations(field, *lines)
+        assert {c.raw_value.upper(): c.evidence_ids for c in candidates} == {
+            text.upper(): [str(i)] for i, text in enumerate(lines)
+        }
+        session = _session_from_lines([_line(t) for t in lines])
+        merged = next(c for c in session.deterministic_aggregated_candidates if c.field == field)
+        assert merged.status == "REVIEW_REQUIRED"
+
+
 def _session_from_lines(lines, *, regulatory_class="NON_FOOD"):
     evidence_map = {str(index): f"ev-{index}" for index in range(len(lines))}
     candidates = extract_candidates(lines, evidence_map)

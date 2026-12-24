@@ -43,6 +43,65 @@ class RecordingOcr:
         }]
 
 
+def _box(x):
+    return [[x, 2], [x+12, 2], [x+12, 14], [x, 14]]
+
+
+def _page(text, score, x=20):
+    return [{"rec_texts": [text], "rec_scores": [score],
+             "dt_polys": [_box(0), _box(x)], "rec_polys": [_box(x)]}]
+
+
+def _provider(monkeypatch, *pages):
+    calls = []
+    def run(image):
+        calls.append(image.copy())
+        return pages[len(calls)-1]
+    monkeypatch.setattr(ocr_engine, "get_ocr_model", lambda: SimpleNamespace(ocr=run))
+    return calls
+
+
+def test_filtered_recognition_keeps_correct_source_polygon(monkeypatch):
+    calls = _provider(monkeypatch, _page("label", 0.97))
+    lines = ocr_engine.analyze_image(np.zeros((80, 120, 3), np.uint8))
+    assert lines[0].polygon == _box(20)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("error", ["unaligned", "nan", "invalid_box"])
+def test_invalid_observations_never_get_guessed_geometry(monkeypatch, error):
+    page = _page("label", 0.98)
+    if error == "unaligned":
+        del page[0]["rec_polys"]
+    elif error == "nan":
+        page[0]["rec_scores"] = [float("nan")]
+    else:
+        page[0]["rec_polys"] = [_box(300)]
+    _provider(monkeypatch, page, page)
+    with pytest.raises(ocr_engine.HTTPException) as failure:
+        ocr_engine.analyze_image(np.zeros((80, 120, 3), np.uint8))
+    assert failure.value.detail["error"]["code"] == "NO_USABLE_TEXT_DETECTED"
+
+
+@pytest.mark.parametrize("second, offset, expected", [("MRP 31", 20, .96), ("MRP 37", 20, .42), ("MRP 31", 80, .42)])
+def test_adaptive_retry_requires_same_text_and_location(monkeypatch, second, offset, expected):
+    calls = _provider(monkeypatch, _page("MRP 31", .42), _page(second, .96, offset))
+    source = np.full((80, 120, 3), 98, np.uint8)
+    source[:, 40:] = 126
+    before = source.copy()
+    lines = ocr_engine.analyze_image(source)
+    assert len(calls) == 2 and not np.array_equal(*calls)
+    assert np.array_equal(source, before)
+    assert len(lines) == 1 and lines[0].text == "MRP 31"
+    assert lines[0].confidence == expected
+
+
+def test_empty_first_pass_can_recover(monkeypatch):
+    calls = _provider(monkeypatch, [], _page("label", .93))
+    result = ocr_engine.analyze_image(np.zeros((80, 120, 3), np.uint8))
+    assert len(calls) == 2 and result[0].text == "label"
+
+
 def test_large_image_uses_downscaled_ocr_copy_without_mutating_original(monkeypatch):
     provider = RecordingOcr()
     monkeypatch.setattr(ocr_engine, "get_ocr_model", lambda: provider)

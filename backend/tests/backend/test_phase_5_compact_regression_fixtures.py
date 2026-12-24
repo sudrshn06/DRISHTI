@@ -209,23 +209,20 @@ def test_repeated_finalization_reuses_snapshot_and_fingerprint(monkeypatch):
             CaptureViewRequirement(view_id="BACK", display_name="Back"),
         ],
     )
-    writes = {"snapshot": 0, "state": 0}
+    from app.services.officer_review_service import confirm_package_information_review
+    confirm_package_information_review(session, user_id="officer", username="officer")
+    writes = []
     monkeypatch.setattr(
         InspectionRepository,
-        "save_report_snapshot",
-        staticmethod(lambda *_args: writes.__setitem__("snapshot", writes["snapshot"] + 1)),
-    )
-    monkeypatch.setattr(
-        InspectionRepository,
-        "update_inspection_state",
-        staticmethod(lambda *_args: writes.__setitem__("state", writes["state"] + 1)),
+        "finalize_with_snapshot",
+        staticmethod(lambda db, frozen: writes.append((frozen.lifecycle_status, frozen.report_snapshot.metadata.report_id))),
     )
 
     first = WorkflowService.finalize_inspection(session, plan, db=object())
     report_id = first.report_snapshot.metadata.report_id
     fingerprint = first.reproducibility.result_fingerprint
-    second = WorkflowService.finalize_inspection(session, plan, db=object())
+    second = WorkflowService.finalize_inspection(first, plan, db=object())
 
     assert second.report_snapshot.metadata.report_id == report_id
     assert second.reproducibility.result_fingerprint == fingerprint
-    assert writes == {"snapshot": 1, "state": 1}
+    assert writes == [("FINALIZED", report_id)]

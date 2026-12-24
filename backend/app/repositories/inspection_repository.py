@@ -1,4 +1,5 @@
-from datetime import datetime
+from datetime import datetime, timedelta
+from fastapi import HTTPException
 import math
 from typing import List, Optional, Dict, Any
 from sqlalchemy.orm import Session, selectinload
@@ -197,6 +198,7 @@ class InspectionRepository:
         db.add(model)
         db.commit()
         db.refresh(model)
+        session.revision = model.updated_at.isoformat()
         return model
 
     @staticmethod
@@ -404,20 +406,37 @@ class InspectionRepository:
         )
 
     @staticmethod
-    def update_inspection_state(db: Session, session: InspectionSession) -> Optional[InspectionModel]:
-        """Updates mutable context and status fields on an existing inspection model."""
-        model = db.get(InspectionModel, session.inspection_id)
-        if not model:
-            return None
-
-        InspectionRepository._apply_inspection_state(model, session)
+    def _write_inspection(db: Session, session: InspectionSession, *, capture=None, snapshot=None):
+        """Lock only during persistence. Reject work based on an older row."""
         try:
+            model = db.get(InspectionModel, session.inspection_id, with_for_update=True, populate_existing=True)
+            if (not model or model.lifecycle_status == "FINALIZED"
+                    or (session.revision and session.revision != model.updated_at.isoformat())):
+                raise HTTPException(409, "Inspection changed. Reload the inspection before continuing.")
+            if capture is not None:
+                db.add(capture)
+            if snapshot is not None:
+                db.add(InspectionRepository._report_model(snapshot))
+            InspectionRepository._apply_inspection_state(model, session)
+            # Captures and repeated edits must advance the revision even if all
+            # other inspection columns remain identical.
+            stamp = model.updated_at
+            model.updated_at = max(datetime.now(stamp.tzinfo), stamp + timedelta(microseconds=1))
+            revision = model.updated_at.isoformat()
             db.commit()
-            db.refresh(model)
         except Exception:
             db.rollback()
             raise
+        session.revision = revision
         return model
+
+    @staticmethod
+    def update_inspection_state(db: Session, session: InspectionSession) -> InspectionModel:
+        return InspectionRepository._write_inspection(db, session)
+
+    @staticmethod
+    def finalize_with_snapshot(db: Session, session: InspectionSession):
+        return InspectionRepository._write_inspection(db, session, snapshot=session.report_snapshot)
 
     @staticmethod
     def add_capture(db: Session, inspection_id: str, capture: CaptureRecord) -> CaptureModel:
@@ -439,21 +458,11 @@ class InspectionRepository:
         capture: CaptureRecord,
     ) -> CaptureModel:
         """Persist the capture row and derived inspection state in one commit."""
-        inspection_model = db.get(InspectionModel, session.inspection_id)
-        if not inspection_model:
-            raise ValueError("Inspection not found while saving capture")
-
         capture_model = InspectionRepository._capture_record_to_model(
             session.inspection_id,
             capture,
         )
-        db.add(capture_model)
-        InspectionRepository._apply_inspection_state(inspection_model, session)
-        try:
-            db.commit()
-        except Exception:
-            db.rollback()
-            raise
+        InspectionRepository._write_inspection(db, session, capture=capture_model)
         return capture_model
 
     @staticmethod
@@ -637,6 +646,7 @@ class InspectionRepository:
             latest_snapshot = InspectionReportSnapshot.model_validate(model.report_snapshots[0].snapshot_payload)
 
         return InspectionSession(
+            revision=model.updated_at.isoformat() if model.updated_at else None,
             inspection_id=model.inspection_id,
             reference_date=model.reference_date,
             product_category=model.product_category,
@@ -676,14 +686,13 @@ class InspectionRepository:
         return payload
 
     @staticmethod
-    def save_report_snapshot(db: Session, snapshot: InspectionReportSnapshot) -> ReportSnapshotModel:
-        """Persists an immutable inspection report snapshot record without raw image blobs."""
+    def _report_model(snapshot: InspectionReportSnapshot) -> ReportSnapshotModel:
         payload = InspectionRepository.serialize_report_snapshot_for_storage(snapshot)
         sum_counts = snapshot.summary_counts.model_dump() if hasattr(snapshot.summary_counts, "model_dump") else snapshot.summary_counts
 
         disp_val = snapshot.overall_disposition.value if hasattr(snapshot.overall_disposition, "value") else str(snapshot.overall_disposition)
 
-        model = ReportSnapshotModel(
+        return ReportSnapshotModel(
             report_id=snapshot.metadata.report_id,
             inspection_id=snapshot.metadata.inspection_id,
             schema_version=snapshot.metadata.report_schema_version,
@@ -693,6 +702,10 @@ class InspectionRepository:
             summary_counts=sum_counts,
             snapshot_payload=payload
         )
+
+    @staticmethod
+    def save_report_snapshot(db: Session, snapshot: InspectionReportSnapshot) -> ReportSnapshotModel:
+        model = InspectionRepository._report_model(snapshot)
         db.add(model)
         db.commit()
         db.refresh(model)

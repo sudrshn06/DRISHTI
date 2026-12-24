@@ -27,9 +27,17 @@ def parse_mrp(text: str) -> Optional[MrpNormalized]:
         return None
         
     # Remove common extra words that might confuse the regex
-    cleaned = re.sub(r"INCLUSIVE OF ALL TAXES|INCL\. OF ALL TAXES|MAXIMUM RETAIL PRICE|M\.R\.P\.", "", text_upper, flags=re.IGNORECASE)
+    cleaned = text_upper
     
-    match = re.search(r"(?:RS\.?|₹|INR)?\s*(\d+(?:\.\d{1,2})?)(?:\s*/-)?", cleaned)
+    # Bind the amount to its price marker before considering any other numbers.
+    label = re.search(r"\b(?:M\.?\s*R\.?\s*P\b|MAXIMUM\s+RETAIL\s+PRICE\b)", text_upper)
+    if label:
+        cleaned = re.sub(r"INCLUSIVE OF ALL TAXES|INCL\.? OF ALL TAXES", "", text_upper[label.end():])
+    currency = r"(?:\bRS\.?|₹|\bINR)"
+    amount_pattern = r"\s*(-?\d+(?:\.\d{1,2})?)(?![\d.]|[,/]\d|\s*(?:KG|G|ML|L)\b)"
+    match = re.match(r"[\s.:()]*(?:" + currency + r")?" + amount_pattern, cleaned) if label else None
+    if not label:
+        match = re.match(r"^\s*" + currency + amount_pattern, cleaned)
     if match:
         amount_str = match.group(1)
         try:

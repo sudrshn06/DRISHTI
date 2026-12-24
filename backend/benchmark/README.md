@@ -13,3 +13,80 @@ Run the benchmark runner inside the backend container:
 ```bash
 docker-compose exec -T backend python benchmark/run_benchmark.py
 ```
+
+## Paired OCR benchmark (Batch 4)
+
+Run from the repository root with the backend running and Paddle models cached.
+
+```sh
+docker compose exec -T -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 -e MKL_NUM_THREADS=1 -e PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True backend python -m benchmark.compare_ocr
+docker compose exec -T backend python -m benchmark.compare_ocr --rescore
+```
+
+The first command runs both modes and writes per-image observations to
+`results/paired.jsonl`. The second checks image identities and recomputes scores
+from the current annotations without running inference. Both print aggregate,
+field and condition breakdowns. The earlier CSV benchmark remains independent.
+
+### Corpus
+
+`labels.json` contains eight two-line labels in MRP, net quantity order.
+Each entry supplies the transcript, normalized value and expected rule status.
+Null means no readable value. The renderer creates six conditions per label
+(clean, blurred, dim, faded, vertical glare and two-degree tilt). Regions are
+bounding rectangles of the rendered ink after rotation and before degradation.
+The target stays the underlying printed declaration even when obscured.
+Two existing fixture images add a manually annotated can quantity and a dark
+negative control. Fixture entries give value, status and visible value rectangle
+in original pixels [left, top, right, bottom]. These 50 images share templates
+and cannot establish real-world accuracy across products or languages.
+
+### Scoring and timing
+
+The single pass uses the same production preparation, model and aligned line
+decoder as adaptive OCR. Adaptive calls the production analyzer including its
+optional second pass. No aligned text counts as an empty observation. Both
+feed the same extractor, candidate aggregation and deterministic inspection
+evaluation in memory. The fixed context is a single domestic non-food package
+on 2026-08-28 with insufficient evidence for absence. The can tests visible
+quantity only under that common context. No food compliance assessment is implied.
+
+- Exact reads divide matching normalized values (including unit) by all
+  value-bearing annotations. Precision divides matches by emitted values.
+- Localization requires the exact read and at least one polygon linked by the
+  evaluated rule with intersection over union ≥ 0.50 against the annotated
+  rectangle. Missing reads and missing evidence count against localization.
+- Status agreement covers MRP_TAX_WORDING_CONSISTENCY and NET_QUANTITY_UNIT_VALIDITY.
+  Expected statuses describe regression behavior with a reliable transcript.
+  False PASS divides unexpected passes by all expected non-passes. False FAIL
+  uses all expected non-failures. Missed FAIL includes abstentions. Review and
+  missing rule counts are reported separately. Score pairs are [hits, denominator].
+- Wall time covers OCR preparation, inference, recovery and line mapping only.
+  One untimed warm-up precedes alternating mode order. Both share one CPU model
+  with one inference thread in the benchmark process. Timing excludes decoding,
+  application startup, evaluation, database and network work.
+
+### Measured baseline
+
+Local Docker CPU run with PaddleOCR 3.7.0, PP-OCRv6 medium detection and
+recognition, OpenCV 4.10.0. The saved observations cover 50 unique pixel
+hashes and 100 timed calls. Other local workloads ran during measurement.
+
+| Measure | Single | Adaptive |
+|---|---:|---:|
+| Exact MRP | 35/42 | 35/42 |
+| Exact quantity and unit | 39/43 | 39/43 |
+| Correct and localized | 74/85 | 74/85 |
+| Precision | 74/74 | 74/74 |
+| Rule agreement | 87/100 | 87/100 |
+| False PASS | 0/63 | 0/63 |
+| False FAIL | 0/64 | 0/64 |
+| Expected FAIL missed | 5/36 | 5/36 |
+| Review | 28/100 | 28/100 |
+| Median OCR latency | 6416 ms | 6179 ms |
+| p95 OCR latency | 7566 ms | 7984 ms |
+
+Both modes returned identical values, linked polygons and statuses. Four
+missed failures involved glare and one involved blur. Only the dark control
+triggered recovery. This sample shows no measured accuracy gain and provides
+too few retries or timing repetitions to infer a speed advantage.

@@ -13,7 +13,7 @@ from starlette.datastructures import Headers
 
 from app.api.routes import inspections as inspection_routes
 from app.db.session import Base
-from app.models.inspection import CaptureModel, InspectionModel
+from app.models.inspection import CaptureModel, InspectionModel, ReportSnapshotModel
 from app.models.user import UserModel
 from app.repositories.inspection_repository import InspectionRepository
 from app.schemas.gemini import (
@@ -186,6 +186,128 @@ async def test_correction_endpoint_invalidates_review_and_reruns_deterministic_a
     assert updated.package_information_review is None
     assert updated.report_snapshot is None
     assert updated.overall_disposition is None
+
+
+@pytest.fixture
+def reviewed_db():
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with sessionmaker(bind=engine)() as db:
+        session = _inspection_with_mrp()
+        InspectionRepository.create_inspection(db, session)
+        InspectionRepository.add_capture_and_update_inspection_state(db, session, session.captures[0])
+        session = inspection_routes._get_or_load_session(session.inspection_id, db)
+        confirm_package_information_review(session, user_id="officer", username="officer")
+        InspectionRepository.update_inspection_state(db, session)
+        yield db, session
+    engine.dispose()
+
+
+def test_postgres_competing_finalizations_publish_exactly_one_report():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from uuid import uuid4
+    from app.db.session import SessionLocal
+
+    session = _inspection_with_mrp()
+    session.inspection_id = str(uuid4())
+    session.captures[0].capture_id = str(uuid4())
+    key = session.inspection_id
+    gate = Barrier(2, timeout=15)
+
+    def finalize():
+        with SessionLocal() as worker:
+            loaded = inspection_routes._get_or_load_session(key, worker)
+            assert inspection_routes.package_information_review_is_current(loaded)
+            gate.wait()
+            try:
+                inspection_routes.WorkflowService.finalize_inspection(
+                    loaded, inspection_routes._default_plan, worker)
+            except HTTPException as exc:
+                return exc.status_code
+            return 200
+
+    with SessionLocal() as db:
+        if db.get_bind().dialect.name != "postgresql":
+            pytest.skip("Requires PostgreSQL row locking")
+        InspectionRepository.create_inspection(db, session)
+        try:
+            InspectionRepository.add_capture_and_update_inspection_state(db, session, session.captures[0])
+            loaded = inspection_routes._get_or_load_session(key, db)
+            confirm_package_information_review(loaded, user_id="officer", username="officer")
+            InspectionRepository.update_inspection_state(db, loaded)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                attempts = [pool.submit(finalize) for _ in range(2)]
+                assert sorted(job.result(timeout=30) for job in attempts) == [200, 409]
+            stored = inspection_routes._get_or_load_session(key, db)
+            assert stored.lifecycle_status == "FINALIZED"
+            assert stored.report_snapshot.metadata.inspection_id == key
+            assert db.query(ReportSnapshotModel).filter_by(inspection_id=key).count() == 1
+        finally:
+            db.rollback()
+            inspection_routes._inspections.pop(key, None)
+            InspectionRepository.delete_inspection(db, key)
+
+
+def test_stale_browser_revision_is_rejected_before_edit(reviewed_db):
+    _, session = reviewed_db
+    assert inspection_routes._current_edit(session, session.revision) is session
+    with pytest.raises(HTTPException) as conflict:
+        inspection_routes._current_edit(session, "previous-revision")
+    assert conflict.value.status_code == 409
+
+
+def test_review_bound_to_context_and_findings(reviewed_db):
+    db, session = reviewed_db
+    loaded = inspection_routes._get_or_load_session(session.inspection_id, db)
+    assert inspection_routes.package_information_review_is_current(loaded)
+    loaded.product_origin = "IMPORTED"
+    assert not inspection_routes.package_information_review_is_current(loaded)
+    loaded.product_origin = session.product_origin
+    loaded.rule_evaluations[0].reason = "changed"
+    assert not inspection_routes.package_information_review_is_current(loaded)
+
+
+@pytest.mark.asyncio
+async def test_failed_freeze_rolls_back_both_and_can_retry(reviewed_db):
+    db, session = reviewed_db
+    def reject_commit(tx):
+        tx.flush()
+        raise RuntimeError("commit failed")
+
+    preview = inspection_routes._resolve_report_snapshot(session, inspection_routes._default_plan, db)
+    assert db.query(ReportSnapshotModel).count() == 0
+    event.listen(db, "before_commit", reject_commit)
+    with pytest.raises(HTTPException) as failure:
+        await inspection_routes.finalize_inspection(session.inspection_id, session, db)
+    event.remove(db, "before_commit", reject_commit)
+    assert failure.value.status_code == 503
+    assert session.lifecycle_status != "FINALIZED"
+    assert db.get(InspectionModel, session.inspection_id).lifecycle_status != "FINALIZED"
+    assert db.query(ReportSnapshotModel).count() == 0
+    stale = session.model_copy(deep=True)
+    frozen = await inspection_routes.finalize_inspection(session.inspection_id, session, db)
+    assert frozen.report_snapshot.metadata.report_id != preview.metadata.report_id
+    assert db.get(InspectionModel, session.inspection_id).lifecycle_status == "FINALIZED"
+    with pytest.raises(HTTPException) as conflict:
+        await inspection_routes.finalize_inspection(stale.inspection_id, stale, db)
+    assert conflict.value.status_code == 409
+    assert db.query(ReportSnapshotModel).count() == 1
+
+
+@pytest.mark.asyncio
+async def test_context_edit_invalidates_preview_and_blocks_stale_writer(reviewed_db):
+    db, session = reviewed_db
+    inspection_routes._resolve_report_snapshot(session, inspection_routes._default_plan, db)
+    stale = session.model_copy(deep=True)
+    updated = await inspection_routes.update_inspection_context(
+        session.inspection_id, inspection_routes.UpdateContextRequest(product_origin="IMPORTED"), session, db)
+    assert updated.report_snapshot is None and updated.package_information_review is None
+    with pytest.raises(HTTPException) as conflict:
+        await inspection_routes.update_inspection_context(
+            stale.inspection_id, inspection_routes.UpdateContextRequest(product_origin="DOMESTIC"), stale, db)
+    assert conflict.value.status_code == 409
+    assert db.get(InspectionModel, session.inspection_id).product_origin == "IMPORTED"
 
 
 def test_capture_and_inspection_state_rollback_together_when_commit_fails():

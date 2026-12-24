@@ -29,6 +29,7 @@ from app.services.officer_review_service import (
     confirm_package_information_review,
     create_officer_declaration_override,
     invalidate_package_information_review,
+    package_information_basis_fingerprint,
     package_information_review_is_current,
     rebuild_authoritative_candidates,
 )
@@ -76,19 +77,23 @@ _capture_plans: Dict[str, CapturePlan] = {
 }
 
 def _get_or_load_session(inspection_id: str, db: Optional[Session] = None) -> InspectionSession:
-    if inspection_id in _inspections:
-        return _inspections[inspection_id]
+    if db is None and inspection_id in _inspections:
+        return _inspections[inspection_id].model_copy(deep=True)
     
     if db:
         model = InspectionRepository.get_inspection(db, inspection_id)
         if model:
             session = InspectionRepository.inspection_model_to_domain(model)
-            if session.package_information_review and not package_information_review_is_current(session):
-                invalidate_package_information_review(session)
-                InspectionRepository.update_inspection_state(db, session)
             refresh_detected_package_context(session)
             _update_session_compliance(session)
-            _inspections[inspection_id] = session
+            cached = _inspections.get(inspection_id)
+            if session.lifecycle_status == "FINALIZED":
+                if session.report_snapshot:
+                    session.overall_disposition = session.report_snapshot.overall_disposition
+            elif (cached and cached.revision == session.revision and cached.report_snapshot
+                  and package_information_basis_fingerprint(cached) == package_information_basis_fingerprint(session)):
+                session.report_snapshot = cached.report_snapshot.model_copy(deep=True)
+            _inspections[inspection_id] = session.model_copy(deep=True)
             return session
             
     raise HTTPException(status_code=404, detail="Inspection not found")
@@ -303,7 +308,7 @@ async def create_inspection(
             detail="The inspection could not be saved. Check the connection and try again.",
         ) from exc
         
-    _inspections[inspection_id] = session
+    _inspections[inspection_id] = session.model_copy(deep=True)
     return session
 
 @router.get("/{inspection_id}", response_model=InspectionSession)
@@ -392,9 +397,19 @@ async def get_capture_image(
     )
 
 
+def _current_edit(
+    session: InspectionSession = Depends(get_authorized_inspection),
+    expected_revision: Optional[str] = None,
+) -> InspectionSession:
+    # Older clients omit this. The repository still checks the revision under lock.
+    if expected_revision is not None and session.revision != expected_revision:
+        raise HTTPException(409, "Inspection changed. Reload the inspection before continuing.")
+    return session
+
+
 @router.post("/{inspection_id}/package-information/review", response_model=InspectionSession)
 async def confirm_inspection_package_information(
-    session: InspectionSession = Depends(get_authorized_inspection),
+    session: InspectionSession = Depends(_current_edit),
     current_user: UserModel = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -411,6 +426,8 @@ async def confirm_inspection_package_information(
         InspectionRepository.update_inspection_state(db, session)
     except Exception as exc:
         session.package_information_review = previous_review
+        if isinstance(exc, HTTPException):
+            raise
         raise HTTPException(
             status_code=503,
             detail="Your confirmation could not be saved. Please retry.",
@@ -421,7 +438,7 @@ async def confirm_inspection_package_information(
 @router.post("/{inspection_id}/declaration-corrections", response_model=InspectionSession)
 async def correct_inspection_declaration(
     request: DeclarationCorrectionRequest,
-    session: InspectionSession = Depends(get_authorized_inspection),
+    session: InspectionSession = Depends(_current_edit),
     current_user: UserModel = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -450,6 +467,8 @@ async def correct_inspection_declaration(
         InspectionRepository.update_inspection_state(db, session)
     except Exception as exc:
         _inspections.pop(session.inspection_id, None)
+        if isinstance(exc, HTTPException):
+            raise
         raise HTTPException(
             status_code=503,
             detail="The correction could not be saved. Please retry.",
@@ -468,12 +487,14 @@ async def get_inspection_workflow(
 @router.post("/{inspection_id}/finalize", response_model=InspectionSession)
 async def finalize_inspection(
     inspection_id: str,
-    session: InspectionSession = Depends(get_authorized_inspection),
+    session: InspectionSession = Depends(_current_edit),
     db: Session = Depends(get_db)
 ):
     """
     Explicitly finalizes the inspection workflow, freezing findings and generating the immutable report snapshot.
     """
+    if session.lifecycle_status == "FINALIZED":
+        return session
     if not package_information_review_is_current(session):
         raise HTTPException(
             status_code=409,
@@ -481,7 +502,7 @@ async def finalize_inspection(
         )
     plan = _capture_plans.get(session.capture_plan_id, _default_plan)
     finalized_session = WorkflowService.finalize_inspection(session, plan, db=db)
-    _inspections[inspection_id] = finalized_session
+    _inspections[inspection_id] = finalized_session.model_copy(deep=True)
     return finalized_session
 
 @router.post("/{inspection_id}/captures", response_model=InspectionSession)
@@ -489,7 +510,7 @@ async def upload_capture(
     inspection_id: str,
     view_id: str = Form(...),
     image: UploadFile = File(...),
-    session: InspectionSession = Depends(get_authorized_inspection),
+    session: InspectionSession = Depends(_current_edit),
     db: Session = Depends(get_db)
 ):
     WorkflowService.assert_not_finalized(session)
@@ -646,6 +667,8 @@ async def upload_capture(
         except Exception:
             pass
         _inspections.pop(inspection_id, None)
+        if isinstance(exc, HTTPException):
+            raise
         raise HTTPException(
             status_code=503,
             detail="The photograph could not be confirmed as saved. Keep the device copy and retry.",
@@ -966,16 +989,20 @@ def _update_session_compliance(session: InspectionSession):
             reference_date=reference_date_obj
         )
         session.reproducibility = build_reproducibility_record(session)
+        if session.lifecycle_status != "FINALIZED":
+            session.report_snapshot = None
+            session.overall_disposition = None
+            if session.package_information_review and not package_information_review_is_current(session):
+                invalidate_package_information_review(session)
 
 @router.post("/{inspection_id}/clarifications/dismiss", response_model=InspectionSession)
 async def dismiss_clarification(
     inspection_id: str,
     question_id: str = Form(...),
-    session: InspectionSession = Depends(get_authorized_inspection),
+    session: InspectionSession = Depends(_current_edit),
     db: Session = Depends(get_db)
 ):
     WorkflowService.assert_not_finalized(session)
-    previous = session.model_copy(deep=True)
         
     if session.dismissed_clarifications is None:
         session.dismissed_clarifications = []
@@ -989,7 +1016,8 @@ async def dismiss_clarification(
     try:
         InspectionRepository.update_inspection_state(db, session)
     except Exception as exc:
-        _inspections[inspection_id] = previous
+        if isinstance(exc, HTTPException):
+            raise
         raise HTTPException(status_code=503, detail="Your response could not be saved. Please retry.") from exc
         
     return session
@@ -1011,11 +1039,10 @@ class UpdateContextRequest(BaseModel):
 async def update_inspection_context(
     inspection_id: str,
     request: UpdateContextRequest,
-    session: InspectionSession = Depends(get_authorized_inspection),
+    session: InspectionSession = Depends(_current_edit),
     db: Session = Depends(get_db)
 ):
     WorkflowService.assert_not_finalized(session)
-    previous = session.model_copy(deep=True)
     if request.dismiss_question_id:
         if session.dismissed_clarifications is None:
             session.dismissed_clarifications = []
@@ -1045,7 +1072,8 @@ async def update_inspection_context(
     try:
         InspectionRepository.update_inspection_state(db, session)
     except Exception as exc:
-        _inspections[inspection_id] = previous
+        if isinstance(exc, HTTPException):
+            raise
         raise HTTPException(status_code=503, detail="The confirmed details could not be saved. Please retry.") from exc
         
     return session
@@ -1094,12 +1122,8 @@ def _resolve_report_snapshot(
 
     report_snapshot = generate_inspection_report(session, plan)
     session.report_snapshot = report_snapshot
-    try:
-        InspectionRepository.save_report_snapshot(db, report_snapshot)
-    except Exception:
-        # A mutable preview remains usable in memory. Finalization performs the
-        # separate officer-approved freeze and persistence step.
-        pass
+    if session.revision:
+        _inspections[session.inspection_id] = session.model_copy(deep=True)
     return report_snapshot
 
 

@@ -160,27 +160,24 @@ class WorkflowService:
                 detail="Cannot finalize inspection without captures and completed analysis"
             )
 
-        # Transition lifecycle status to FINALIZED
-        session.lifecycle_status = InspectionLifecycleStatus.FINALIZED.value
+        if db is not None:
+            from app.services.officer_review_service import package_information_review_is_current
+            if not package_information_review_is_current(session):
+                raise HTTPException(409, "Review the current inspection before finalizing.")
 
-        # Generate and freeze report snapshot if not already generated
-        if not session.report_snapshot:
-            snapshot = generate_inspection_report(session, plan)
-            session.report_snapshot = snapshot
-            session.overall_disposition = snapshot.overall_disposition
-            if db:
-                try:
-                    InspectionRepository.save_report_snapshot(db, snapshot)
-                except Exception:
-                    pass
-        elif not session.overall_disposition:
-            session.overall_disposition = session.report_snapshot.overall_disposition
-
-        # Persist finalized state in PostgreSQL
-        if db:
-            try:
-                InspectionRepository.update_inspection_state(db, session)
-            except Exception:
-                pass
-
-        return session
+        # A preview is never the source of a frozen report. Publish the new
+        # lifecycle only after both database writes have committed.
+        frozen = session.model_copy(deep=True)
+        frozen.lifecycle_status = InspectionLifecycleStatus.FINALIZED.value
+        frozen.report_snapshot = None
+        frozen.overall_disposition = None
+        try:
+            frozen.report_snapshot = generate_inspection_report(frozen, plan)
+            frozen.overall_disposition = frozen.report_snapshot.overall_disposition
+            if db is not None:
+                InspectionRepository.finalize_with_snapshot(db, frozen)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(503, "Finalization failed. Reload the inspection and retry.") from exc
+        return frozen

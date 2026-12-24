@@ -134,6 +134,10 @@ PaddleOCR is the sole OCR engine. Its output includes recognized text, confidenc
 
 OpenCV and OCR observations support evidence handling. They do not independently determine legal compliance.
 
+The v2 preprocessing policy uses an isolated image copy up to 1800 pixels on the longest side. Recognition polygons are mapped back to source coordinates. Detection-only polygons are accepted for legacy output only when the counts match. Invalid or unaligned observations cannot supply evidence.
+
+An empty result or at least half the lines below 0.80 confidence triggers at most one additional PaddleOCR pass. Dark or low-contrast images receive local contrast enhancement. Other images receive mild sharpening. If the first pass has usable lines, the second can improve weak scores only for matching text with at least 70% polygon intersection over union. It cannot replace a different reading. If the first pass is empty, aligned recovery observations can be used. These thresholds are operational safeguards pending annotated benchmarking.
+
 ## 6. Contextual vision and structured output
 
 `GeminiPackageReader` uses the Google `generateContent` endpoint with the configured Gemini model. It sends actual image bytes with the correct MIME type, a controlled prompt, and a shallow Gemini-facing response schema. Returned JSON is then validated through the stricter local Pydantic models.

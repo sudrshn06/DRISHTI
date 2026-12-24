@@ -5,6 +5,7 @@ import drishtiFullLogo from '../../assets/branding/drishti-logo-full.png';
 
 export default function AuthPortal({ onAuthSuccess }) {
   const [authMode, setAuthMode] = useState('signin');
+  const [showPassword, setShowPassword] = useState(false);
   const [signInForm, setSignInForm] = useState({ username: '', password: '' });
   const [signUpForm, setSignUpForm] = useState({
     fullName: '',
@@ -18,6 +19,7 @@ export default function AuthPortal({ onAuthSuccess }) {
   const [successMessage, setSuccessMessage] = useState('');
 
   const handleSignIn = async (e) => {
+    setShowPassword(false);
     e.preventDefault();
     setErrorMessage('');
     setSuccessMessage('');
@@ -154,10 +156,15 @@ export default function AuthPortal({ onAuthSuccess }) {
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-bold text-slate-700">Password</label>
+                <label htmlFor="login-password" className="mb-1.5 block text-xs font-bold text-slate-700">Password</label>
                 <div className="relative">
-                  <input type="password" required value={signInForm.password} onChange={(e) => setSignInForm({ ...signInForm, password: e.target.value })} placeholder="••••••••••••" className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-10 text-sm placeholder:text-slate-400" />
-                  <Lock className="pointer-events-none absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                  <input id="login-password" autoComplete="current-password" type={showPassword ? 'text' : 'password'} required value={signInForm.password} onChange={(e) => setSignInForm({ ...signInForm, password: e.target.value })} placeholder="••••••••••••" className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-20 text-sm placeholder:text-slate-400" />
+                  <button type="button" disabled={loading} aria-controls="login-password"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword(visible => !visible)}
+                    className="absolute inset-y-0 right-0 rounded-xl px-4 text-sm font-bold text-[#102a43] focus-visible:ring-2 focus-visible:ring-teal-700">
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
                 </div>
               </div>
 
@@ -167,7 +174,7 @@ export default function AuthPortal({ onAuthSuccess }) {
 
               <div className="mt-6 border-t border-slate-100 pt-4 text-center">
                 <p className="text-xs text-slate-500">Don't have an account?{' '}
-                  <button type="button" onClick={() => { setErrorMessage(''); setSuccessMessage(''); setAuthMode('signup'); }} className="ml-1 font-extrabold text-[#087f83] hover:underline">Create account</button>
+                  <button type="button" onClick={() => { setShowPassword(false); setErrorMessage(''); setSuccessMessage(''); setAuthMode('signup'); }} className="ml-1 font-extrabold text-[#087f83] hover:underline">Create account</button>
                 </p>
               </div>
             </form>
