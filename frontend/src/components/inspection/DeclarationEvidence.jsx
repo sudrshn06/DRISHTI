@@ -1,8 +1,8 @@
 import { Image as Photo } from 'lucide-react';
 import { evidenceSources } from '../../services/evidenceSources';
 
-export default function DeclarationEvidence({ candidate, label, captures, views, onLocate }) {
-  const sources = evidenceSources(candidate, captures, views);
+export default function DeclarationEvidence({ candidate, label, captures, views, onLocate, linkedSources }) {
+  const sources = linkedSources || evidenceSources(candidate, captures, views);
   if (!sources.length) return null;
 
   return (
