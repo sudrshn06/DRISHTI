@@ -15,6 +15,7 @@ export default function CaptureChecklist({
     const capturesForView = session.captures.filter(c => c.view_id === view.view_id);
     const latestCapture = capturesForView[capturesForView.length - 1];
     const isCurrentActive = view.view_id === activeViewId;
+    const optionalCapture = !view.required && !isFinalized;
 
     return (
       <div
@@ -27,7 +28,7 @@ export default function CaptureChecklist({
             : 'border-dashed border-slate-300 dark:border-slate-700'
         }`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className={optionalCapture ? 'flex h-full flex-col gap-2' : 'flex flex-wrap items-center justify-between gap-2'}>
           <div className="flex items-center gap-2.5 min-w-0">
             {latestCapture ? (
               <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
@@ -45,7 +46,7 @@ export default function CaptureChecklist({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={optionalCapture ? 'mt-auto flex flex-col items-start gap-2 [&>label]:w-32 [&>label]:justify-center' : 'flex flex-wrap items-center gap-2'}>
             {pendingUploads[view.view_id] && (
               <button
                 type="button"
