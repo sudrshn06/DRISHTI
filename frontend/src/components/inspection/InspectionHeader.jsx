@@ -1,5 +1,4 @@
-import { ArrowLeft, CheckSquare, Download, FileText, Lock, ShieldCheck } from 'lucide-react';
-import { downloadReportDocx, downloadReportPdf } from '../../services/api';
+import { ArrowLeft, CheckSquare, Lock, ShieldCheck } from 'lucide-react';
 import InspectionProgress from './InspectionProgress';
 
 export default function InspectionHeader({
@@ -9,7 +8,7 @@ export default function InspectionHeader({
 }) {
   return (
     <header className="inspection-heading portal-card">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3">
+      <div className={`flex flex-col lg:flex-row lg:items-center justify-between ${isFinalized ? 'gap-2' : 'gap-4 pb-3'}`}>
         <div className="flex items-center gap-3">
           <div className="p-2 bg-[#e8f6f5] dark:bg-teal-950/40 text-[#087f83] dark:text-teal-400 rounded-[8px] border border-[#bfd3e2] dark:border-teal-800">
             <ShieldCheck size={20} />
@@ -30,7 +29,7 @@ export default function InspectionHeader({
           </div>
         </div>
 
-        {/* Action Area: Back to History, Finalize Button or Report Download Group */}
+        {/* Action Area: Back to History, Finalize Button */}
         <div className="flex flex-wrap items-center gap-2">
           {onBackToHistory && (
             <button
@@ -40,34 +39,7 @@ export default function InspectionHeader({
               <ArrowLeft size={14} /> Back to History
             </button>
           )}
-          {isFinalized ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                onClick={async () => {
-                  try {
-                    await downloadReportPdf(session.inspection_id);
-                  } catch (err) {
-                    console.error('Failed to download PDF report', err);
-                  }
-                }}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors cursor-pointer"
-              >
-                <Download size={14} /> Download PDF report
-              </button>
-              <button
-                onClick={async () => {
-                  try {
-                    await downloadReportDocx(session.inspection_id);
-                  } catch (err) {
-                    console.error('Failed to download DOCX report', err);
-                  }
-                }}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-              >
-                <FileText size={14} /> Download Word report
-              </button>
-            </div>
-          ) : canFinalize ? (
+          {!isFinalized && canFinalize ? (
             <button
               data-finalize=""
               onClick={openFinalizeDialog}
@@ -81,7 +53,7 @@ export default function InspectionHeader({
         </div>
       </div>
 
-      <InspectionProgress steps={steps} onJump={onJump} hasAnalysis={hasAnalysis} />
+      {!isFinalized && <InspectionProgress steps={steps} onJump={onJump} hasAnalysis={hasAnalysis} />}
     </header>
   );
 }

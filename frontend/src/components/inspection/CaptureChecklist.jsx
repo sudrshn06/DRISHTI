@@ -89,13 +89,13 @@ export default function CaptureChecklist({
   return (
     <div className="portal-card p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <h2 className="civic-section-title text-lg font-extrabold tracking-tight text-[#102a43] dark:text-slate-100">Photograph package sides</h2>
+        <h2 className="civic-section-title text-lg font-extrabold tracking-tight text-[#102a43] dark:text-slate-100">{isFinalized ? 'Photograph coverage' : 'Photograph package sides'}</h2>
         <div className="text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-400">
           {uniqueCapturedRequired} of {requiredViews.length} requested sides photographed
         </div>
       </div>
 
-      {session.capture_status !== 'COMPLETE_EVIDENCE_CAPTURE' && (
+      {!isFinalized && session.capture_status !== 'COMPLETE_EVIDENCE_CAPTURE' && (
         <div className="mb-4 p-3.5 bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 rounded-lg text-xs leading-relaxed flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Camera className="w-4 h-4 text-amber-600 shrink-0" />
@@ -113,14 +113,14 @@ export default function CaptureChecklist({
         </div>
       )}
 
-      {/* Progress Bar */}
-      <div className="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-2 mb-6">
-        <div
-          className={`h-2 rounded-full transition-all duration-300 ${session.capture_status === 'COMPLETE_EVIDENCE_CAPTURE' ? 'bg-emerald-500' : 'bg-indigo-600'}`}
-          style={{ width: `${(uniqueCapturedRequired / Math.max(1, requiredViews.length)) * 100}%` }}
-        ></div>
-      </div>
-
+      {!isFinalized && (
+        <div className="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-2 mb-6">
+          <div
+            className={`h-2 rounded-full transition-all duration-300 ${session.capture_status === 'COMPLETE_EVIDENCE_CAPTURE' ? 'bg-emerald-500' : 'bg-indigo-600'}`}
+            style={{ width: `${(uniqueCapturedRequired / Math.max(1, requiredViews.length)) * 100}%` }}
+          ></div>
+        </div>
+      )}
       {!isFinalized && <p className="mb-3 text-xs leading-5">Check the sides, ends and folds for more declarations. Rotate curved packs for overlapping views and photograph each labelled insert, tag or component separately.</p>}
       {coverageWarnings.length > 0 && (
         <section aria-label="Photograph review" aria-live="polite" className="mb-4 rounded-lg border border-amber-300 p-3 text-xs leading-5">
@@ -134,8 +134,13 @@ export default function CaptureChecklist({
           <p>These checks do not establish that a declaration is missing.</p>
         </section>
       )}
-      <div className="capture-list">{visible.map(renderView)}</div>
-      {optional.length > 0 && (
+      {isFinalized ? (
+        <details>
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Recorded sides</summary>
+          <div className="capture-list">{visible.map(renderView)}</div>
+        </details>
+      ) : <div className="capture-list">{visible.map(renderView)}</div>}
+      {!isFinalized && optional.length > 0 && (
         <details className="mt-3 border-t">
           <summary className="min-h-12 cursor-pointer py-3 text-sm font-semibold text-teal-800">
             Additional package sides ({optional.length})

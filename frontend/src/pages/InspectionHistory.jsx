@@ -1,9 +1,10 @@
+import ReportDownloads from '../components/ReportDownloads';
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Search, Calendar, ChevronLeft, ChevronRight, FileText, Download, Plus,
+  Search, Calendar, ChevronLeft, ChevronRight, FileText, Plus,
   RotateCcw, Lock, CheckCircle2, AlertTriangle, AlertCircle, Eye, Shield
 } from 'lucide-react';
-import { getInspectionHistory, downloadReportPdf, downloadReportDocx } from '../services/api';
+import { getInspectionHistory } from '../services/api';
 
 const LIFECYCLE_CONFIG = {
   DRAFT: {
@@ -439,38 +440,7 @@ const InspectionHistory = ({ onOpenInspection, onStartNew, initialFilters = null
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="record-actions inline-flex items-center justify-end gap-1.5">
-                          {item.has_report && (
-                            <>
-                              <button
-                                onClick={async () => {
-                                  try {
-                                    await downloadReportPdf(item.inspection_id);
-                                  } catch (err) {
-                                    console.error('Failed to download PDF report', err);
-                                  }
-                                }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 rounded-lg transition-colors cursor-pointer"
-                                title="Download PDF Inspection Report"
-                              >
-                                <FileText size={13} />
-                                PDF
-                              </button>
-                              <button
-                                onClick={async () => {
-                                  try {
-                                    await downloadReportDocx(item.inspection_id);
-                                  } catch (err) {
-                                    console.error('Failed to download DOCX report', err);
-                                  }
-                                }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded-lg transition-colors cursor-pointer"
-                                title="Download Editable DOCX Report"
-                              >
-                                <Download size={13} />
-                                DOCX
-                              </button>
-                            </>
-                          )}
+                          {item.has_report && <ReportDownloads inspectionId={item.inspection_id} compact />}
 
                           <button
                             onClick={() => onOpenInspection(item.inspection_id)}

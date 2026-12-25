@@ -1,3 +1,4 @@
+import ReportDownloads from '../components/ReportDownloads';
 import { useState, useEffect, useRef } from 'react';
 import { captureCoverage } from '../services/captureCoverage';
 import FinalizationDialog from '../components/inspection/FinalizationDialog';
@@ -7,14 +8,13 @@ import InspectionHeader from '../components/inspection/InspectionHeader';
 import { foodQuestions } from '../services/foodContext';
 import {
   Camera, CheckCircle2, AlertCircle, RefreshCw, Layers,
-  ChevronDown, ChevronRight, HelpCircle, Lock, FileText, Download,
-  CheckSquare, ArrowLeft, WifiOff, History
+  ChevronDown, ChevronRight, HelpCircle, FileText,
+  CheckSquare, ArrowLeft, WifiOff
 } from 'lucide-react';
 import {
   startInspection, uploadCapture, getActivePlan, updateInspectionContext,
-  finalizeInspection, downloadReportPdf, downloadReportDocx, getInspection,
+  finalizeInspection, getInspection,
   getCaptureImage, confirmPackageInformation, correctDeclaration,
-  getRelatedInspections
 } from '../services/api';
 import {
   listPendingCaptures,
@@ -90,7 +90,6 @@ const MultiViewInspection = ({
   onBackToHistory = null,
   onPrepareCase = null,
   onInspectionStarted = null,
-  onOpenInspection = null,
 }) => {
   const [activePlan, setActivePlan] = useState(null);
   const [session, setSession] = useState(null);
@@ -108,7 +107,6 @@ const MultiViewInspection = ({
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const [lastSavedAt, setLastSavedAt] = useState(null);
   const [guidance, setGuidance] = useState('');
-  const [relatedInspections, setRelatedInspections] = useState([]);
   
   // Visual Evidence Traceability State
   const [imageUrls, setImageUrls] = useState({});
@@ -266,26 +264,6 @@ const MultiViewInspection = ({
       setPendingUploads({});
     }
   }, [initialInspectionId]);
-
-  useEffect(() => {
-    if (!session?.inspection_id || session.captures?.length === 0) {
-      setRelatedInspections([]);
-      return;
-    }
-    let active = true;
-    getRelatedInspections(session.inspection_id)
-      .then((items) => {
-        if (active) setRelatedInspections(items || []);
-      })
-      .catch(() => {
-        if (active) setRelatedInspections([]);
-      });
-    return () => { active = false; };
-  }, [
-    session?.inspection_id,
-    session?.captures?.length,
-    session?.package_information_review?.basis_fingerprint,
-  ]);
 
   const handleStart = async (e) => {
     e.preventDefault();
@@ -576,21 +554,14 @@ const MultiViewInspection = ({
     { id: 'escalation', label: 'Escalation', done: isFinalized && !regulatoryEscalationAvailable, active: regulatoryEscalationAvailable },
   ];
 
-  // Statutory Findings Counts
   const statutoryFindings = [
     ...(session.rule_evaluations || []),
     ...(session.food_label_evaluations || []),
   ];
-  const passCount = statutoryFindings.filter(r => r.status === 'PASS').length;
-  const failCount = statutoryFindings.filter(r => r.status === 'FAIL').length;
-  const reviewCount = statutoryFindings.filter(r => r.status === 'REVIEW_REQUIRED').length;
-  const notApplicableCount = statutoryFindings.filter(r => r.status === 'NOT_APPLICABLE').length;
-  const visualReviewCount = (session.visual_rule_evaluations || []).filter((result) => (
-    result.status === 'REVIEW_REQUIRED'
-    || result.status === 'NEEDS_RECAPTURE'
-    || result.status === 'NOT_EVALUABLE'
-  )).length;
-  const advisoryReviewCount = reviewCount + visualReviewCount;
+  const hasViolations = statutoryFindings.some(item => item.status === 'FAIL');
+  const hasReviewItems = statutoryFindings.some(item => item.status === 'REVIEW_REQUIRED')
+    || (session.visual_rule_evaluations || []).some(item =>
+      ['REVIEW_REQUIRED', 'NEEDS_RECAPTURE', 'NOT_EVALUABLE'].includes(item.status));
   const firstPendingViewId = Object.keys(pendingUploads)[0] || null;
   const scrollToWorkflowSection = (sectionId) => {
     const section = document.getElementById(sectionId);
@@ -628,98 +599,19 @@ const MultiViewInspection = ({
         onJump={scrollToWorkflowSection} hasAnalysis={hasAnalysis}
       />
 
-      {/* Finalized Actions Panel */}
       {isFinalized && (
-        <div className="bg-white dark:bg-slate-800 border border-slate-200/85 dark:border-slate-700/85 rounded-xl p-5 shadow-sm space-y-4">
-          <div className="flex items-center gap-2 border-b border-slate-105 dark:border-slate-700 pb-3">
-            <Lock size={16} className="text-emerald-600 dark:text-emerald-400" />
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
-              Finalized inspection
-            </h3>
-          </div>
-
-          <div className={`grid grid-cols-1 gap-4 ${regulatoryEscalationAvailable ? 'md:grid-cols-2' : 'md:max-w-2xl'}`}>
-            <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-700 dark:bg-slate-900/20">
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Inspection report
-                </h4>
-                <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                  Download the report approved and finalized by the officer.
-                </p>
-              </div>
-              <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <button
-                  onClick={async () => {
-                    try { await downloadReportPdf(session.inspection_id); } catch (err) { console.error(err); }
-                  }}
-                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white hover:bg-indigo-700"
-                >
-                  <Download size={18} /> Download PDF
-                </button>
-                <button
-                  onClick={async () => {
-                    try { await downloadReportDocx(session.inspection_id); } catch (err) { console.error(err); }
-                  }}
-                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
-                >
-                  <FileText size={18} /> Download Word
-                </button>
-              </div>
-            </div>
-
+        <section className="record-outcome portal-card" aria-label="Finalized inspection">
+          <OfficerResultSummary session={session} />
+          <div className="record-actions">
+            <ReportDownloads key={session.inspection_id} inspectionId={session.inspection_id} />
             {regulatoryEscalationAvailable && (
-              <div className="flex flex-col justify-between rounded-xl border border-red-200 bg-red-50/40 p-4 dark:border-red-800 dark:bg-red-950/15">
-                <div>
-                  <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">Regulatory escalation</h4>
-                  <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                    Review the existing confirmed FAIL findings and evidence before deciding whether to proceed to an official portal. Nothing is submitted automatically.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onPrepareCase && onPrepareCase(session.inspection_id)}
-                  className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-4 py-3 text-sm font-bold text-white shadow-sm hover:bg-red-800"
-                >
-                  <FileText size={18} /> Report Non-Compliance
+              <div className="record-escalation">
+                <button type="button" onClick={() => onPrepareCase && onPrepareCase(session.inspection_id)}>
+                  <FileText size={16} aria-hidden /> Report Non-Compliance
                 </button>
+                <p className="text-xs">Review confirmed FAIL findings before proceeding. Nothing is submitted automatically.</p>
               </div>
             )}
-          </div>
-        </div>
-      )}
-
-      {relatedInspections.length > 0 && (
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800" aria-labelledby="previous-inspections-title">
-          <div className="flex items-start gap-3">
-            <History className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400" />
-            <div>
-              <h2 id="previous-inspections-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">Previous inspections — reference only</h2>
-              <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                These records share strong stored identifiers with the current inspection. Their outcomes, corrections, notes and findings are never copied into this inspection.
-              </p>
-            </div>
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {relatedInspections.map((item) => (
-              <article key={item.inspection_id} className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-700 dark:bg-slate-900/30">
-                <p className="font-bold text-slate-800 dark:text-slate-200">
-                  {[item.brand, item.product_name].filter(Boolean).join(' — ') || 'Matched package record'}
-                </p>
-                <p className="mt-1 text-slate-500 dark:text-slate-400">Inspection date: {item.reference_date}</p>
-                <p className="mt-1 text-slate-500 dark:text-slate-400">Historical status: {translateEnum(item.overall_disposition || item.lifecycle_status)}</p>
-                <p className="mt-1 text-slate-500 dark:text-slate-400">Matched by: {item.match_basis.map(translateEnum).join(', ')}</p>
-                {onOpenInspection && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenInspection(item.inspection_id)}
-                    className="mt-3 min-h-10 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
-                  >
-                    View historical record
-                  </button>
-                )}
-              </article>
-            ))}
           </div>
         </section>
       )}
@@ -779,7 +671,8 @@ const MultiViewInspection = ({
           <div className="workspace-photographs space-y-6">
           {/* Interactive Evidence Image Viewer with Responsive SVG Overlay */}
           <EvidenceImageViewer
-            views={activePlan?.views || []}
+            views={(activePlan?.views || []).filter(view => !isFinalized || view.required ||
+              view.view_id === activeViewId || session.captures?.some(c => c.view_id === view.view_id))}
             captures={session.captures || []}
             activeViewId={activeViewId}
             sourceId={sourceId}
@@ -809,48 +702,21 @@ const MultiViewInspection = ({
             />
           </div>
           <div id="assessment-section" tabIndex={-1} className="workspace-assessment space-y-6">
-            {hasAnalysis && <OfficerResultSummary session={session} />}
+            {!isFinalized && hasAnalysis && <OfficerResultSummary session={session} />}
 
             <FindingReview findings={statutoryFindings} captures={session.captures || []}
               views={activePlan?.views} onLocate={locateEvidence} />
 
             {/* Inspection Analysis Header & Clarification Box */}
             <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-lg">
-                    <Layers size={18} />
-                  </div>
-                  <div>
-                    <h2 className="civic-section-title text-base font-bold text-slate-800 dark:text-slate-100">Legal assessment</h2>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5 pl-4">
-                      {statutoryFindings.length} statutory requirements checked
-                      {(session.active_clarification || needsDetectedContextConfirmation) && (
-                        <span className="text-amber-600 dark:text-amber-400 font-medium"> • Officer confirmation required</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Categorical findings badge counters */}
-                {hasAnalysis && (
-                  <div className="flex flex-wrap items-center justify-end gap-1.5 text-[11px] font-semibold tabular-nums">
-                    <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 rounded">
-                      {passCount} Compliant
-                    </span>
-                    <span className="px-2 py-0.5 bg-rose-100 text-rose-800 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800 rounded">
-                      {failCount} Non-compliant
-                    </span>
-                    <span className="px-2 py-0.5 bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800 rounded">
-                      {reviewCount} Review
-                    </span>
-                    <span className="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 rounded">
-                      {notApplicableCount} Not applicable
-                    </span>
-                  </div>
+              <div className="mb-3 flex flex-wrap items-center gap-3">
+                <Layers size={18} aria-hidden />
+                <h2 className="civic-section-title text-base font-bold text-slate-800 dark:text-slate-100">Legal assessment</h2>
+                {(session.active_clarification || needsDetectedContextConfirmation) && (
+                  <span className="text-xs font-medium text-amber-800 dark:text-amber-300">Officer confirmation required</span>
                 )}
               </div>
-              
+
               {needsDetectedContextConfirmation ? (
                 <DetectedPackageContextCard
                   session={session}
@@ -990,68 +856,56 @@ const MultiViewInspection = ({
 
       <PackagePresentationChecks visualRuleEvaluations={session.visual_rule_evaluations || []} />
 
-      <div
-        id="mobile-primary-action"
-        className="fixed inset-x-0 bottom-[68px] z-30 border-t border-slate-200 bg-white/95 p-3 shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 lg:hidden"
-        role="region"
-        aria-label="Primary inspection action"
-      >
-        <div className="mx-auto max-w-2xl">
-          {isFinalized ? (
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await downloadReportPdf(session.inspection_id);
-                } catch (err) {
-                  setError(getOfficerError(err, 'Could not download the finalized report. Please retry.'));
-                }
-              }}
-              className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-base font-bold text-white"
-            >
-              <Download size={19} /> Download finalized report
-            </button>
-          ) : readyToReviewReport ? (
-            <button
-              type="button"
-              onClick={openFinalizeDialog}
-              className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-base font-bold text-white"
-            >
-              <CheckSquare size={19} /> Review and finalize report
-            </button>
-          ) : firstPendingViewId && isOnline ? (
-            <button
-              type="button"
-              onClick={() => handleRetryUpload(firstPendingViewId)}
-              disabled={uploadingView === firstPendingViewId}
-              className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-amber-600 px-5 py-3 text-base font-bold text-white disabled:opacity-60"
-            >
-              <RefreshCw className={uploadingView === firstPendingViewId ? 'animate-spin' : ''} size={19} /> Retry waiting photograph
-            </button>
-          ) : needsDetectedContextConfirmation ? (
-            <button type="button" className="min-h-12 w-full bg-indigo-600 text-sm font-semibold text-white"
-              onClick={() => scrollToWorkflowSection('assessment-section')}>
-              Review detected context
-            </button>
-          ) : hasAnalysis && !packageInfoReviewed ? (
-            <button
-              type="button"
-              onClick={() => scrollToWorkflowSection('package-information-section')}
-              className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-base font-bold text-white"
-            >
-              <CheckCircle2 size={19} /> Review package information
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => scrollToWorkflowSection('package-photo-section')}
-              className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-base font-bold text-white"
-            >
-              <Camera size={19} /> Continue photographs
-            </button>
-          )}
+      {!isFinalized && (
+        <div
+          id="mobile-primary-action"
+          className="fixed inset-x-0 bottom-[68px] z-30 border-t border-slate-200 bg-white/95 p-3 shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 lg:hidden"
+          role="region"
+          aria-label="Primary inspection action"
+        >
+          <div className="mx-auto max-w-2xl">
+            {readyToReviewReport ? (
+              <button
+                type="button"
+                onClick={openFinalizeDialog}
+                className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-base font-bold text-white"
+              >
+                <CheckSquare size={19} /> Review and finalize report
+              </button>
+            ) : firstPendingViewId && isOnline ? (
+              <button
+                type="button"
+                onClick={() => handleRetryUpload(firstPendingViewId)}
+                disabled={uploadingView === firstPendingViewId}
+                className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-amber-600 px-5 py-3 text-base font-bold text-white disabled:opacity-60"
+              >
+                <RefreshCw className={uploadingView === firstPendingViewId ? 'animate-spin' : ''} size={19} /> Retry waiting photograph
+              </button>
+            ) : needsDetectedContextConfirmation ? (
+              <button type="button" className="min-h-12 w-full bg-indigo-600 text-sm font-semibold text-white"
+                onClick={() => scrollToWorkflowSection('assessment-section')}>
+                Review detected context
+              </button>
+            ) : hasAnalysis && !packageInfoReviewed ? (
+              <button
+                type="button"
+                onClick={() => scrollToWorkflowSection('package-information-section')}
+                className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-base font-bold text-white"
+              >
+                <CheckCircle2 size={19} /> Review package information
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => scrollToWorkflowSection('package-photo-section')}
+                className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-base font-bold text-white"
+              >
+                <Camera size={19} /> Continue photographs
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {correctionItem && (
         <DeclarationCorrectionModal
@@ -1070,8 +924,7 @@ const MultiViewInspection = ({
       {/* Finalization Modal */}
       {showFinalizeModal && (
         <FinalizationDialog
-          session={session} statutoryFindings={statutoryFindings}
-          failCount={failCount} advisoryReviewCount={advisoryReviewCount}
+          session={session} hasViolations={hasViolations} hasReviewItems={hasReviewItems}
           error={error} finalizing={finalizing}
           reportApproved={reportApproved} setReportApproved={setReportApproved}
           handleFinalize={handleFinalize}

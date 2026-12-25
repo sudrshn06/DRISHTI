@@ -1,8 +1,22 @@
+import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronDown, Pencil } from 'lucide-react';
 
 import DeclarationEvidence from './DeclarationEvidence';
 
 import { declarationRows, getFieldLabel } from '../../services/declarationLabel';
+
+function RecordedValue({ value }) {
+  const text = String(value ?? '');
+  if (text.length <= 90 && !text.includes('\n')) {
+    return <p className="text-sm font-medium tabular-nums [overflow-wrap:anywhere]">{text}</p>;
+  }
+  return (
+    <details className="text-sm [overflow-wrap:anywhere]">
+      <summary className="cursor-pointer font-medium">{text.split('\n')[0].slice(0, 72)}… <span className="underline">Full text</span></summary>
+      <p className="mt-2 whitespace-pre-wrap">{text}</p>
+    </details>
+  );
+}
 
 const formatValue = (candidate) => {
   if (candidate.status === 'REVIEW_REQUIRED') {
@@ -16,6 +30,9 @@ const formatValue = (candidate) => {
 
 const PackageInformationCard = ({ session, views, onLocate, review, savingReview, onReviewed, onCorrect, isFinalized = false }) => {
   const { attention, visible, extra } = declarationRows(session.aggregated_candidates || []);
+  const [sourceIndex, setSourceIndex] = useState(null);
+  const rows = [...attention, ...visible, ...extra];
+  const selected = rows.find(row => row.index === sourceIndex) || rows[0];
   const renderRow = ({ candidate, index }) => (
     <div key={index} className="declaration-row" data-review={candidate.status === 'REVIEW_REQUIRED'}>
       <div>
@@ -31,8 +48,7 @@ const PackageInformationCard = ({ session, views, onLocate, review, savingReview
             <AlertTriangle aria-hidden size={16} /> {isFinalized ? 'Recorded for review' : 'Officer confirmation required'}
           </p>
         )}
-        <p className="text-sm font-medium leading-6 tabular-nums [overflow-wrap:anywhere]">{formatValue(candidate)}</p>
-        <DeclarationEvidence candidate={candidate} label={getFieldLabel(candidate)} captures={session.captures || []} views={views} onLocate={onLocate} />
+        <RecordedValue value={formatValue(candidate)} />
       </div>
       {!isFinalized && (
         <button type="button" aria-label={`Correct ${getFieldLabel(candidate)}`} onClick={() => onCorrect(candidate, index)}
@@ -59,11 +75,11 @@ const PackageInformationCard = ({ session, views, onLocate, review, savingReview
             <h2 className="mt-1 text-lg font-extrabold tracking-tight text-[#102a43] dark:text-slate-100">
               {isFinalized ? 'Package information confirmed' : 'Package information detected'}
             </h2>
-            <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-400">
-              {isFinalized
-                ? 'The officer-confirmed package information is preserved in the finalized record.'
-                : 'Compare each detected value with the supporting photograph. Corrections preserve the original machine observation.'}
-            </p>
+            {!isFinalized && (
+              <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-400">
+                Compare each detected value with the supporting photograph. Corrections preserve the original machine observation.
+              </p>
+            )}
           </div>
         </div>
         {reviewed && (
@@ -104,6 +120,23 @@ const PackageInformationCard = ({ session, views, onLocate, review, savingReview
             <ChevronDown size={16} aria-hidden /> View all detected information ({extra.length} more)
           </summary>
           {extra.map(renderRow)}
+        </details>
+      )}
+
+      {selected && (
+        <details className="declaration-sources mt-2 text-sm">
+          <summary className="min-h-11 cursor-pointer py-3 font-bold">Supporting photographs</summary>
+          <label className="block text-xs font-semibold">
+            Declaration
+            <select className="my-2 block min-h-11 w-full rounded border px-2 text-base"
+              value={selected.index} onChange={event => setSourceIndex(Number(event.target.value))}>
+              {rows.map(({ candidate, index }) => (
+                <option key={index} value={index}>{getFieldLabel(candidate)}</option>
+              ))}
+            </select>
+          </label>
+          <DeclarationEvidence candidate={selected.candidate} label={getFieldLabel(selected.candidate)}
+            captures={session.captures || []} views={views} onLocate={onLocate} />
         </details>
       )}
 
