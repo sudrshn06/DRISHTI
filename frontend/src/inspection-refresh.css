@@ -516,7 +516,7 @@ body > div.fixed.inset-0 {
   }
 }
 .finding-review article {
-  padding: 16px;
+  padding: 10px 16px 0;
   overflow-wrap: anywhere;
 }
 .finding-review article + article { border-top: 1px solid var(--drishti-border); }
@@ -542,4 +542,52 @@ body > div.fixed.inset-0 {
   #source-photograph, #package-photo-section, #package-information-section, #assessment-section {
     scroll-margin-top: 10rem;
   }
+}
+
+/* Finalized inspection record */
+.record-outcome.portal-card { padding: 0; }
+.record-outcome .portal-result-reveal {
+  padding: 14px 16px;
+  border: 0;
+  box-shadow: none;
+}
+.record-outcome .portal-result-reveal h2 { margin-top: 0; font-size: 1.25rem; }
+.record-outcome .portal-result-reveal p:last-child { margin-top: 2px; line-height: 1.4; }
+.record-outcome .record-counts { padding: 10px 16px; }
+.record-actions, .record-escalation, .record-actions button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.record-actions { padding: 10px 16px; border-top: 1px solid var(--drishti-border); }
+.record-actions button {
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--drishti-border);
+  border-radius: 6px;
+  justify-content: center;
+  font-size: .875rem;
+  font-weight: 650;
+}
+.record-actions button:hover { border-color: currentColor; }
+.record-escalation { margin-inline-start: auto; }
+.record-escalation p { max-width: 34ch; }
+.record-escalation button { background: #991b1b; color: white; }
+.declaration-panel .declaration-row { padding: 8px 12px; gap: 5px 8px; }
+@media (max-width: 959px) {
+  .record-escalation { margin-inline-start: 0; }
+}
+@media (max-width: 639px) {
+  .record-outcome .record-counts, .record-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 8px;
+    gap: 6px;
+    font-size: .8125rem;
+  }
+  .record-actions button { padding-inline: 4px; gap: 4px; font-size: .8125rem; }
+  .record-escalation { grid-column: 1 / -1; width: 100%; }
+  .record-escalation button, .record-escalation p { width: 100%; max-width: none; }
+  .record-outcome .portal-result-reveal > div > div:first-child { display: none; }
 }

@@ -503,6 +503,8 @@ export const EvidenceInspectorPanel = ({
           {(activeTab === 'METROLOGY' ? REQUIREMENTS : FOOD_REQUIREMENTS).map((req) => {
             const match = getRequirementMatch(req, activeTab === 'METROLOGY' ? ruleEvaluations : foodLabelEvaluations);
             const geomInfo = checkGeometryAvailability(match.evidenceIds);
+            const status = getFriendlyStatus(match.status);
+            const badge = <span className={`status-badge ${getStatusBadgeClass(status)}`}>{status}</span>;
             const isExpanded = expandedReq === req.id;
             const isTechnicalOpen = showTechnicalDetails[req.id];
 
@@ -521,15 +523,14 @@ export const EvidenceInspectorPanel = ({
                     <span className="block font-semibold text-slate-900">{req.name}</span>
                     <span className="mt-1 block truncate text-xs text-slate-600">{match.value}</span>
                   </span>
-                  <span className={`status-badge ${getStatusBadgeClass(getFriendlyStatus(match.status))}`}>
-                    {getFriendlyStatus(match.status)}
-                  </span>
+                  {status !== 'Needs Officer Review' && badge}
                   {isExpanded ? <ChevronUp aria-hidden size={16} /> : <ChevronDown aria-hidden size={16} />}
                 </button>
 
                 {/* Expanded Details Drawer */}
                 {isExpanded && (
                   <div className="portal-result-reveal finding-body px-4 pb-4 border-t border-slate-100 dark:border-slate-700 pt-3.5 space-y-4 text-xs">
+                    {status === 'Needs Officer Review' && badge}
                     <div>
                       <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Regulatory provision</h4>
                       <p className="text-slate-750 dark:text-slate-300 leading-relaxed">{req.desc}</p>
