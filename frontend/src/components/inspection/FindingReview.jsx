@@ -28,12 +28,14 @@ export default function FindingReview({ findings, captures, views, onLocate }) {
         const label = getFieldLabel(items[0]) || field.replaceAll('_', ' ');
         const failed = items.some(item => item.status === 'FAIL');
         const reasons = [...new Set(items.map(item => item.reason).filter(Boolean))];
-        const evidence = {
-          field,
-          evidence_ids: [...new Set(items.flatMap(item => item.evidence_ids || []))],
-          capture_ids: [...new Set(items.flatMap(item => item.capture_ids || []))],
-        };
-        const linkedPhotos = evidenceSources(evidence, captures, views);
+        const linkedPhotos = [...items.flatMap(item => evidenceSources(item, captures, views))
+          .reduce((byCapture, source) => {
+            const existing = byCapture.get(source.captureId);
+            byCapture.set(source.captureId, existing
+              ? { ...existing, ids: [...new Set([...existing.ids, ...source.ids])] }
+              : source);
+            return byCapture;
+          }, new Map()).values()];
         return (
           <article key={field}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -45,7 +47,7 @@ export default function FindingReview({ findings, captures, views, onLocate }) {
             {reasons[0] && <p className="mt-2 text-sm leading-6">{reasons[0]}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
               {linkedPhotos.length ? (
-                <DeclarationEvidence candidate={evidence} label={label} captures={captures} views={views} onLocate={onLocate} />
+                <DeclarationEvidence candidate={items[0]} label={label} captures={captures} views={views} onLocate={onLocate} linkedSources={linkedPhotos} />
               ) : <span className="text-xs text-slate-600 dark:text-slate-300">No photo linked</span>}
               <details className="w-full text-xs text-slate-700 dark:text-slate-200">
                 <summary className="min-h-11 cursor-pointer py-3 font-semibold">
