@@ -109,5 +109,8 @@ test('active inspection and file selection are preserved across mobile picker re
   assert.match(inspection, /onInspectionStarted\?\.\(result\.inspection_id\)/);
   assert.match(inspection, /event\.target\.value = ''/);
   assert.match(viewer, /event\.target\.value = ''/);
-  assert.match(inspection, /type="button"[\s\S]{0,700}Photograph \{requiredViews/);
+  const checklist = await source('components/inspection/CaptureChecklist.jsx');
+  assert.match(inspection, /<CaptureChecklist[\s\S]*?handleFileSelection=\{handleFileSelection\}/);
+  assert.match(checklist, /type="button"\s+onClick=\{\(\) => openView\(nextMissing\.view_id\)\}/);
+  assert.match(checklist, /capture="environment"[\s\S]*?handleFileSelection\(view\.view_id, event\)/);
 });

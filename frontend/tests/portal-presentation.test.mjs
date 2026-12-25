@@ -181,7 +181,7 @@ test('missing optional captures remain neutral and finalized context shows prove
   );
 
   assert.match(
-    inspection,
+    await source('components/inspection/CaptureChecklist.jsx'),
     /latestCapture \? <><Lock size=\{12\} \/> Captured · Locked<\/> : 'Not captured'/,
   );
 
@@ -330,4 +330,24 @@ test('approved DRISHTI branding appears on login, header and browser icons', asy
     html,
     /DRISHTI — Packaged Commodity Inspection Portal/,
   );
+});
+
+test('responsive registers keep headers and both download actions attached to their record', async () => {
+  for (const page of ['Dashboard', 'InspectionHistory']) {
+    const ui = await source(`pages/${page}.jsx`);
+    assert.match(ui, /<table role="table"[^>]*record-table/);
+    assert.equal(ui.match(/<th role="columnheader"/g)?.length, 6);
+    assert.equal(ui.match(/<td role="cell" data-label=/g)?.length, 6);
+    assert.match(ui, /item.has_report &&/);
+    assert.match(ui, /downloadReportPdf\(item.inspection_id\)/);
+    assert.match(ui, /downloadReportDocx\(item.inspection_id\)/);
+  }
+});
+
+test('reports retain the finalized filter on reset and the rule library offers retry', async () => {
+  const register = await source('pages/InspectionHistory.jsx');
+  assert.match(register, /setLifecycleStatus\(reportsOnly \? 'FINALIZED' : ''\)/);
+  const library = await source('pages/RuleLibrary.jsx');
+  assert.match(library, /catch \(err\)/);
+  assert.match(library, /onClick=\{fetchRules\}>Retry/);
 });

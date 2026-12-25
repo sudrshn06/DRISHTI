@@ -138,7 +138,7 @@ function App() {
   }
 
   if (!currentUser) {
-    return <div className="portal-view"><AuthPortal onAuthSuccess={handleAuthSuccess} /></div>;
+    return <main className="portal-view"><AuthPortal onAuthSuccess={handleAuthSuccess} /></main>;
   }
 
   return (
@@ -182,12 +182,12 @@ function App() {
                   className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-all duration-200 ${active ? 'bg-white text-[#102a43] shadow-[0_3px_10px_rgba(16,42,67,0.10)] ring-1 ring-slate-200' : 'text-slate-600 hover:bg-white/80 hover:text-[#102a43]'}`}
                   aria-current={active ? 'page' : undefined}
                 >
-                  <Icon size={16} className={active ? 'text-[#087f83]' : ''} aria-hidden="true" /> {label}
+                  <Icon size={16} className={active ? 'text-[var(--drishti-teal)]' : ''} aria-hidden="true" /> {label}
                 </button>
               );
             })}
             {selectedInspectionId && activeView === 'multi-view' && (
-              <span className="ml-1 flex items-center gap-2 rounded-xl bg-[#e8f6f5] px-3 py-2 text-sm font-semibold text-[#087f83]">
+              <span className="ml-1 flex items-center gap-2 rounded-xl bg-[#e8f6f5] px-3 py-2 text-sm font-semibold text-[var(--drishti-teal)]">
                 <ClipboardCheck size={16} aria-hidden="true" /> Inspection Record
               </span>
             )}
@@ -195,7 +195,7 @@ function App() {
 
           <div className="flex shrink-0 items-center gap-2.5">
             <div className="hidden items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 md:flex">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#e8f6f5] text-[#087f83]">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#e8f6f5] text-[var(--drishti-teal)]">
                 <User size={16} aria-hidden="true" />
               </div>
               <div className="leading-tight">
@@ -215,7 +215,7 @@ function App() {
         </div>
       </header>
 
-      <main className="pb-20 lg:pb-0">
+      <div className="pb-20 lg:pb-0">
         <div key={`${activeView}-${selectedInspectionId || 'register'}`} className="portal-view">
           {activeView === 'dashboard' && <Dashboard onStartNew={handleStartNewInspection} onOpenInspection={handleOpenInspection} onNavigateToHistory={handleNavigateToHistory} />}
           {activeView === 'history' && <InspectionHistory onOpenInspection={handleOpenInspection} onStartNew={handleStartNewInspection} initialFilters={historyFilters} />}
@@ -232,13 +232,13 @@ function App() {
           {activeView === 'prepare-case' && <PrepareCase inspectionId={selectedInspectionId} onBack={() => setActiveView('multi-view')} externalPortalUrl={EXTERNAL_PORTAL_URL} />}
           {activeView === 'rule-library' && <RuleLibrary />}
         </div>
-      </main>
+      </div>
 
-      <nav className="fixed inset-x-3 bottom-3 z-50 grid grid-cols-5 rounded-2xl border border-slate-200 bg-white/95 px-1.5 py-1.5 shadow-[0_10px_35px_rgba(16,42,67,0.16)] backdrop-blur-xl lg:hidden" aria-label="Mobile navigation">
+      <nav className="fixed inset-x-3 bottom-3 z-50 grid grid-cols-5 rounded-2xl border border-slate-200 bg-white px-1.5 py-1.5 shadow-[0_10px_35px_rgba(16,42,67,0.16)] backdrop-blur-xl lg:hidden" aria-label="Mobile navigation">
         {NAV_ITEMS.map(({ id, mobileLabel, icon: Icon }) => {
           const active = activeView === id || (id === 'multi-view' && activeView === 'prepare-case');
           return (
-            <button key={id} type="button" onClick={() => id === 'multi-view' ? handleStartNewInspection() : navigate(id)} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-semibold ${active ? 'bg-[#e8f6f5] text-[#087f83]' : 'text-slate-500 hover:bg-slate-50 hover:text-[#102a43]'}`} aria-current={active ? 'page' : undefined}>
+            <button key={id} type="button" onClick={() => id === 'multi-view' ? handleStartNewInspection() : navigate(id)} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-semibold ${active ? 'bg-[#e8f6f5] text-[var(--drishti-teal)]' : 'text-slate-700 hover:bg-slate-50 hover:text-[#102a43]'}`} aria-current={active ? 'page' : undefined}>
               <Icon size={18} aria-hidden="true" /> {mobileLabel}
             </button>
           );

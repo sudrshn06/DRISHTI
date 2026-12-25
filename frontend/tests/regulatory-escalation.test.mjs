@@ -85,6 +85,24 @@ test('configured external portal opens only after explicit officer confirmation'
   assert.match(page, /Confirm and open portal/);
 });
 
+test('case preparation keeps the summary read-only and officer notes separate in the export', async () => {
+  const page = await source('pages/PrepareCase.jsx');
+  assert.match(page, /<textarea id="complaint-summary"[^>]*value=\{complaintDraft\}[^>]*readOnly/);
+  assert.match(page, /<textarea id="officer-notes"[^>]*value=\{officerNotes\}/);
+  assert.match(page, /complaint_draft: complaintDraft,\s*officer_notes: officerNotes/);
+  assert.match(page, /DRISHTI has not submitted a complaint/);
+});
+
+test('each confirmed finding retains its evidence and accessible technical details', async () => {
+  const page = await source('pages/PrepareCase.jsx');
+  assert.match(page, /allViolations\.map\(/);
+  for (const field of ['legalReference', 'reason', 'observedValue', 'sourceViews', 'evidenceIds']) {
+    assert.ok(page.includes(`presentation.${field}`));
+  }
+  assert.match(page, /aria-expanded=\{isTechOpen\} aria-controls=/);
+  assert.match(page, /hidden=\{!isTechOpen\}/);
+});
+
 test('complaint summary contains only stored deterministic FAIL findings', () => {
   const fail = finding('FAIL');
   const pass = finding('PASS');

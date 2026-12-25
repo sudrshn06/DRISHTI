@@ -1,3 +1,4 @@
+import { getFieldLabel } from '../../services/declarationLabel';
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import { useState } from 'react';
 import InspectionDialog from './InspectionDialog';
@@ -21,7 +22,7 @@ const DATE_OPTIONS = [
 
 const normalizedMember = (candidate, key) => candidate?.normalized_value?.[key] || '';
 
-const DeclarationCorrectionModal = ({ item, captures, saving, error, onClose, onSubmit }) => {
+const DeclarationCorrectionModal = ({ item, captures, imageUrls = {}, saving, error, onClose, onSubmit }) => {
   const [confirmedValue, setConfirmedValue] = useState(item.candidate.raw_value || '');
   const [reason, setReason] = useState('Package text was read incorrectly');
   const [supportingCaptureId, setSupportingCaptureId] = useState(
@@ -58,20 +59,20 @@ const DeclarationCorrectionModal = ({ item, captures, saving, error, onClose, on
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
           <div>
-            <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#087f83]">Officer correction</p>
-            <h2 id="correct-declaration-title" className="mt-1 text-xl font-extrabold tracking-tight text-[#102a43] dark:text-slate-100">Correct detected information</h2>
+            <p className="text-xs font-extrabold uppercase tracking-[0.12em] text-[#087f83]">Officer correction</p>
+            <h2 id="correct-declaration-title" className="mt-1 text-xl font-extrabold tracking-tight text-[#102a43] dark:text-slate-100">Correct {getFieldLabel(item.candidate)}</h2>
             <p className="mt-1 max-w-lg text-sm leading-6 text-slate-600 dark:text-slate-400">
               Enter exactly what is visibly printed. The original machine observation remains preserved in the inspection record.
             </p>
           </div>
-          <button type="button" onClick={onClose} className="flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:bg-slate-50" aria-label="Close correction">
+          <button type="button" onClick={onClose} className="flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:bg-slate-50" disabled={saving} aria-label="Close correction">
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/40">
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.10em] text-slate-500">Original machine observation</p>
-          <p className="mt-2 break-words text-sm font-semibold leading-6 text-slate-800 dark:text-slate-200">
+        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/40">
+          <p className="text-xs font-extrabold uppercase tracking-[0.10em] text-slate-500">Original machine observation</p>
+          <p className="mt-2 [overflow-wrap:anywhere] tabular-nums text-sm font-semibold leading-6 text-slate-800 dark:text-slate-200">
             {item.originalCandidate?.raw_value || item.candidate.raw_value || 'Could not read this declaration clearly'}
           </p>
         </div>
@@ -117,6 +118,14 @@ const DeclarationCorrectionModal = ({ item, captures, saving, error, onClose, on
             </select>
           </label>
 
+          {imageUrls[supportingCaptureId] ? (
+            <details className="rounded-lg border border-slate-300 p-3">
+              <summary className="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold text-teal-800">View selected photograph <span aria-hidden>⌄</span></summary>
+              <img key={supportingCaptureId} src={imageUrls[supportingCaptureId]}
+                alt="Selected supporting photograph for correction" className="mt-2 max-h-72 w-full object-contain" />
+            </details>
+          ) : <p className="text-sm text-slate-600">Selected photograph unavailable for preview.</p>}
+
           <label className="block text-sm font-bold text-slate-700 dark:text-slate-300">
             Reason for correction
             <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} required className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm leading-6 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100" />
@@ -130,7 +139,7 @@ const DeclarationCorrectionModal = ({ item, captures, saving, error, onClose, on
 
         {error && <p id="correction-error" role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{error}</p>}
 
-        <div className="mt-6 flex flex-col-reverse gap-2 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
+        <div className="mt-6 flex flex-col gap-2 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
           <button type="button" onClick={onClose} disabled={saving} className="min-h-12 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200">Cancel</button>
           <button type="submit" disabled={saving || !confirmedValue.trim() || !reason.trim() || !supportingCaptureId} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#102a43] px-5 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-[#163a5f] disabled:opacity-50">
             <CheckCircle2 className="h-5 w-5" /> {saving ? 'Saving correction…' : 'Confirm correction'}

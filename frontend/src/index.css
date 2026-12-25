@@ -17,35 +17,63 @@
 }
 
 :root {
+  --drishti-navy: #102a43;
+  --drishti-navy-2: #163a5f;
+  --drishti-teal: #076c70;
+  --drishti-teal-soft: #e8f6f5;
+  --drishti-green: #196b38;
+  --drishti-green-soft: #edf8f0;
+  --drishti-amber: #85490b;
+  --drishti-amber-soft: #fff8e8;
+  --drishti-red: #b42318;
+  --drishti-red-soft: #fff1ef;
+  --drishti-ink: #1f2937;
+  --drishti-muted: #506274;
+  --drishti-border: #cbd5e1;
+  --drishti-border-strong: #758698;
+  --drishti-surface: #ffffff;
+  --drishti-surface-soft: #f7fafb;
+  --drishti-page: #f4f7f8;
+  --drishti-radius: 8px;
+  --drishti-control-radius: 6px;
+  --drishti-unit: 0.25rem;
+  --drishti-label: 0.8125rem;
+  --drishti-control: 0.875rem;
+  --drishti-target: 2.75rem;
+  --drishti-shadow: 0 1px 2px rgb(16 42 67 / 5%);
+  --drishti-shadow-strong: 0 2px 8px rgba(16, 42, 67, 0.08);
+}
+
+:root {
   font-family: "Noto Sans", "Segoe UI", Arial, sans-serif;
-  color: #1f2937;
-  background: #f4f7f8;
+  color: var(--drishti-ink);
+  background: var(--drishti-page);
   color-scheme: light;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 
-  --portal-navy: #102a43;
-  --portal-navy-soft: #163a5f;
-  --portal-teal: #087f83;
-  --portal-teal-soft: #e8f6f5;
-  --portal-green: #278342;
-  --portal-green-soft: #edf8f0;
-  --portal-amber: #b7791f;
-  --portal-amber-soft: #fff8e8;
-  --portal-danger: #b42318;
-  --portal-danger-soft: #fff1ef;
-  --portal-text: #1f2937;
-  --portal-muted: #64748b;
-  --portal-border: #d9e2e8;
-  --portal-border-strong: #c8d5dd;
-  --portal-page: #f4f7f8;
+  --portal-navy: var(--drishti-navy);
+  --portal-navy-soft: var(--drishti-navy-2);
+  --portal-teal: var(--drishti-teal);
+  --portal-teal-soft: var(--drishti-teal-soft);
+  --portal-green: var(--drishti-green);
+  --portal-green-soft: var(--drishti-green-soft);
+  --portal-amber: var(--drishti-amber);
+  --portal-amber-soft: var(--drishti-amber-soft);
+  --portal-danger: var(--drishti-red);
+  --portal-danger-soft: var(--drishti-red-soft);
+  --portal-text: var(--drishti-ink);
+  --portal-muted: var(--drishti-muted);
+  --portal-border: var(--drishti-border);
+  --portal-border-strong: var(--drishti-border-strong);
+  --portal-page: var(--drishti-page);
   --portal-cream: #f6f4ef;
-  --portal-white: #ffffff;
-  --portal-shadow: 0 16px 40px rgba(16, 42, 67, 0.08);
-  --portal-shadow-soft: 0 8px 24px rgba(16, 42, 67, 0.06);
-  --portal-success: #278342;
-  --portal-review: #b7791f;
+  --portal-white: var(--drishti-surface);
+  --portal-shadow: var(--drishti-shadow);
+  --portal-shadow-soft: var(--drishti-shadow);
+  --portal-success: var(--drishti-green);
+  --portal-review: var(--drishti-amber);
 }
 
 * { box-sizing: border-box; }
@@ -54,21 +82,54 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background:
-    radial-gradient(circle at top left, rgba(8, 127, 131, 0.06), transparent 34%),
-    linear-gradient(180deg, #f8fafb 0%, var(--portal-page) 40%, #eef3f5 100%);
+  background: var(--drishti-page);
   color: var(--portal-text);
 }
-button, input, select, textarea { font: inherit; }
+button, input, select, textarea { font-family: inherit; }
+:where(button, input, select, textarea) { font-size: var(--drishti-control); }
+button { border-radius: var(--drishti-control-radius); }
+.portal-page button:not(.sr-only) { min-height: 2.5rem; }
+.field-label {
+  display: block;
+  margin-bottom: calc(1.5 * var(--drishti-unit));
+  font-size: var(--drishti-label);
+  font-weight: 650;
+  color: var(--drishti-navy);
+}
+.portal-page h1 { font-size: clamp(1.375rem, 1rem + 1vw, 1.875rem); line-height: 1.25; }
+.portal-page h2 { line-height: 1.35; }
+.inspection-dialog {
+  border: 1px solid var(--drishti-border);
+  border-radius: var(--drishti-radius);
+  box-shadow: 0 16px 48px rgb(16 42 67 / 22%);
+}
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--drishti-unit);
+  padding: 3px 8px;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.status-violation { color: var(--drishti-red); background: var(--drishti-red-soft); }
+.status-review { color: var(--drishti-amber); background: var(--drishti-amber-soft); }
+.status-neutral { color: var(--drishti-muted); background: var(--drishti-surface-soft); }
+@media (max-width: 767px), (pointer: coarse) {
+  .portal-page button:not(.sr-only) { min-height: var(--drishti-target); }
+  .portal-view :is(input, select, textarea) { font-size: 1rem; }
+}
 button, summary, a { -webkit-tap-highlight-color: transparent; }
-button { border-radius: 10px; }
+
 button:not(:disabled) {
   transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 120ms ease;
 }
 button:not(:disabled):active { transform: translateY(1px); }
 
 input, select, textarea {
-  border-radius: 10px;
+  border-radius: var(--drishti-control-radius);
   border-color: var(--portal-border-strong);
   background: #ffffff;
   color: var(--portal-text);
@@ -82,11 +143,17 @@ input:focus, select:focus, textarea:focus {
   box-shadow: 0 0 0 3px rgba(8, 127, 131, 0.10);
 }
 
+.portal-view :is(input, textarea)::placeholder {
+  color: var(--drishti-muted);
+  opacity: 1;
+}
+
 ::selection { background: rgba(8, 127, 131, 0.18); color: var(--portal-navy); }
 
 :focus-visible {
-  outline: 3px solid rgba(8, 127, 131, 0.22);
+  outline: 3px solid var(--drishti-teal);
   outline-offset: 2px;
+  scroll-margin-block: 7rem;
 }
 
 .portal-page {
@@ -96,8 +163,8 @@ input:focus, select:focus, textarea:focus {
 }
 
 .portal-card {
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
+  border: 1px solid var(--drishti-border);
+  border-radius: var(--drishti-radius);
   background: var(--portal-white);
   box-shadow: none;
   overflow: clip;
@@ -183,11 +250,16 @@ input:focus, select:focus, textarea:focus {
 .portal-page table {
   border-collapse: separate;
   border-spacing: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .portal-page thead th {
-  color: #536274;
-  font-weight: 800;
+  color: var(--drishti-navy-2);
+  background: var(--drishti-surface-soft);
+  font-size: var(--drishti-label);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border-bottom: 1px solid var(--drishti-border);
 }
 
 .portal-page tbody tr { transition: background-color 150ms ease; }
@@ -224,7 +296,6 @@ details[open] > :not(summary) { animation: portal-content-in 180ms ease-out both
 
 @media (max-width: 767px) {
   .portal-page { width: min(100% - 24px, 1520px); padding-block: 20px 96px; }
-  .portal-card { border-radius: 14px; }
 }
 
 @media (max-width: 1023px) {

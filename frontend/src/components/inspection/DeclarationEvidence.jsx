@@ -14,7 +14,7 @@ export default function DeclarationEvidence({ candidate, label, captures, views,
           <button type="button" key={source.captureId}
             aria-label={`${action} — ${source.label} — ${label}`}
             className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-teal-700 px-3 text-left text-xs font-bold text-teal-800 dark:text-teal-200"
-            onClick={() => onLocate(source.ids, source.captureId, source.viewId, candidate.field)}>
+            onClick={(event) => onLocate(source.ids, source.captureId, source.viewId, candidate.field, event.currentTarget)}>
             <Photo size={16} aria-hidden /> {action} · {source.label}
           </button>
         );

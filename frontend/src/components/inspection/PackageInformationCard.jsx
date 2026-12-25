@@ -2,30 +2,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, Pencil } from 'lucide-react';
 
 import DeclarationEvidence from './DeclarationEvidence';
 
-const FIELD_LABELS = {
-  COMMON_GENERIC_NAME: 'Product name',
-  BRAND_NAME: 'Brand or trade name',
-  MRP: 'Maximum retail price',
-  NET_QUANTITY: 'Net quantity',
-  UNIT_SALE_PRICE: 'Unit sale price',
-  MANUFACTURER_PACKER_IMPORTER: 'Business declaration',
-  MONTH_YEAR: 'Date information',
-  COUNTRY_OF_ORIGIN: 'Country of origin',
-  CONSUMER_CARE: 'Consumer care details',
-  FSSAI_LICENCE: 'FSSAI licence',
-  FSSAI_INGREDIENTS: 'Ingredients',
-  FSSAI_ALLERGENS: 'Allergen information',
-  FSSAI_NUTRITION: 'Nutrition information',
-  FSSAI_VEG_NONVEG: 'Vegetarian or non-vegetarian mark',
-};
-
-const getFieldLabel = (candidate) => {
-  if (candidate.field === 'MANUFACTURER_PACKER_IMPORTER') {
-    const role = candidate.normalized_value?.role;
-    return role ? `Business declaration — ${role.replace(/_/g, ' ').toLowerCase()}` : FIELD_LABELS[candidate.field];
-  }
-  return FIELD_LABELS[candidate.field];
-};
+import { declarationRows, getFieldLabel } from '../../services/declarationLabel';
 
 const formatValue = (candidate) => {
   if (candidate.status === 'REVIEW_REQUIRED') {
@@ -38,11 +15,9 @@ const formatValue = (candidate) => {
 };
 
 const PackageInformationCard = ({ session, views, onLocate, review, savingReview, onReviewed, onCorrect, isFinalized = false }) => {
-  const candidates = (session.aggregated_candidates || [])
-    .map((candidate, index) => ({ candidate, index }))
-    .filter(({ candidate }) => FIELD_LABELS[candidate.field]);
+  const { attention, visible, extra } = declarationRows(session.aggregated_candidates || []);
   const renderRow = ({ candidate, index }) => (
-    <div key={index} className="grid min-w-0 gap-2 border-t border-slate-200 p-4 first:border-t-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto]">
+    <div key={index} className="declaration-row" data-review={candidate.status === 'REVIEW_REQUIRED'}>
       <div>
         <p className="text-sm font-bold">{getFieldLabel(candidate)}</p>
         <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
@@ -53,10 +28,10 @@ const PackageInformationCard = ({ session, views, onLocate, review, savingReview
       <div className="min-w-0">
         {candidate.status === 'REVIEW_REQUIRED' && (
           <p className="mb-1 flex items-center gap-1 text-xs font-bold text-amber-800 dark:text-amber-300">
-            <AlertTriangle aria-hidden size={16} /> Officer confirmation required
+            <AlertTriangle aria-hidden size={16} /> {isFinalized ? 'Recorded for review' : 'Officer confirmation required'}
           </p>
         )}
-        <p className="text-sm leading-6 [overflow-wrap:anywhere]">{formatValue(candidate)}</p>
+        <p className="text-sm font-medium leading-6 tabular-nums [overflow-wrap:anywhere]">{formatValue(candidate)}</p>
         <DeclarationEvidence candidate={candidate} label={getFieldLabel(candidate)} captures={session.captures || []} views={views} onLocate={onLocate} />
       </div>
       {!isFinalized && (
@@ -73,8 +48,8 @@ const PackageInformationCard = ({ session, views, onLocate, review, savingReview
     : null;
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_10px_28px_rgba(16,42,67,0.06)] dark:border-slate-700 dark:bg-slate-800 sm:p-6">
-      <div className="flex items-start justify-between gap-4">
+    <section className="declaration-panel portal-card p-4" data-locked={isFinalized}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e8f6f5] text-[#087f83]">
             <CheckCircle2 className="h-5 w-5" />
@@ -92,13 +67,13 @@ const PackageInformationCard = ({ session, views, onLocate, review, savingReview
           </div>
         </div>
         {reviewed && (
-          <span className="hidden shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 sm:inline-flex">
+          <span className="inline-flex shrink-0 rounded border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 sm:inline-flex">
             Reviewed
           </span>
         )}
       </div>
 
-      {candidates.length === 0 ? (
+      {!attention.length && !visible.length ? (
         <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/25 dark:text-amber-300">
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
@@ -110,19 +85,25 @@ const PackageInformationCard = ({ session, views, onLocate, review, savingReview
         </div>
       ) : (
         <div className="mt-5 overflow-hidden rounded-xl border border-slate-200">
-          <div className="hidden grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto] gap-4 bg-slate-50 px-4 py-2.5 text-[11px] font-extrabold uppercase tracking-[0.09em] text-slate-500 sm:grid">
-            <span>Declaration</span><span>Recorded value</span><span>Officer action</span>
+          {attention.length > 0 && (
+            <p className="bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+              Flagged for review · {attention.length}
+            </p>
+          )}
+          <div className="declaration-head" aria-hidden="true">
+            <span>Declaration</span><span>Recorded value</span>{!isFinalized && <span>Officer action</span>}
           </div>
-          {candidates.slice(0, 5).map(renderRow)}
+          {attention.map(renderRow)}
+          {visible.map(renderRow)}
         </div>
       )}
 
-      {candidates.length > 5 && (
+      {extra.length > 0 && (
         <details className="mt-3 rounded-xl border border-slate-200 text-sm">
           <summary className="flex min-h-12 cursor-pointer items-center gap-2 px-3 font-bold">
-            <ChevronDown size={16} aria-hidden /> View all detected information ({candidates.length - 5} more)
+            <ChevronDown size={16} aria-hidden /> View all detected information ({extra.length} more)
           </summary>
-          {candidates.slice(5).map(renderRow)}
+          {extra.map(renderRow)}
         </details>
       )}
 
@@ -142,7 +123,7 @@ const PackageInformationCard = ({ session, views, onLocate, review, savingReview
             ? 'Package information reviewed'
             : savingReview
               ? 'Saving your confirmation…'
-              : candidates.length > 0
+              : attention.length + visible.length > 0
                 ? 'Confirm package information'
                 : 'Continue with officer review'}
         </button>
