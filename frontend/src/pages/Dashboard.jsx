@@ -37,7 +37,7 @@ function MetricCard({ label, value, note, icon: Icon, onClick, tone = 'navy' }) 
   const className = `civic-grid-cell flex min-h-[116px] flex-col justify-between bg-white border-t-[3px] p-4 text-left ${accentClass} ${onClick ? 'cursor-pointer transition-colors hover:bg-slate-50/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087f83]' : ''}`;
   const content = <>
     <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] font-bold uppercase tracking-[0.07em] text-slate-600">{label}</span>
+      <span className="text-xs font-bold text-slate-600">{label}</span>
       <Icon size={16} className={`shrink-0 ${iconClass}`} aria-hidden="true" />
     </div>
     <div className="mt-2.5 flex items-baseline justify-between gap-3">
@@ -60,28 +60,28 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
   useEffect(() => { load(); }, [load]);
 
   if (loading) return (
-    <div className="portal-page py-16">
+    <main className="portal-page py-16" aria-busy="true">
       <div className="portal-card mx-auto max-w-md p-8 text-center">
         <div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-[3px] border-slate-200 border-t-[#087f83]" />
         <p className="text-sm font-semibold text-slate-700">Loading inspection register…</p>
       </div>
-    </div>
+    </main>
   );
 
   if (error) return (
-    <div className="portal-page py-8">
+    <main className="portal-page py-8" role="alert">
       <div className="portal-card flex items-center justify-between gap-4 border-red-200 bg-red-50 p-4 text-sm text-red-800">
         <span className="flex items-center gap-2"><AlertCircle size={18} />{error}</span>
         <button type="button" onClick={load} className="border border-red-300 bg-white px-4 py-2 font-bold hover:bg-red-50">Retry</button>
       </div>
-    </div>
+    </main>
   );
 
   const { workflow_counts: workflow = {}, compliance_counts: compliance = {}, attention_counts: attention = {}, report_counts: reports = {}, recent_inspections: recent = [], user_role: role, user_display_name: name, admin_metrics: admin } = data || {};
   const total = workflow.total || 0;
   const attentionTotal = attention.total_needing_attention ?? ((attention.violations_found || 0) + (attention.review_required || 0) + (attention.incomplete_inspection || 0));
 
-  return <main className="portal-page space-y-6 py-5 sm:py-6">
+  return <main className="portal-page dashboard-page space-y-5 py-5 sm:py-6">
     {/* Compact Civic Header Strip */}
     <header className="flex flex-col justify-between gap-4 border-b border-[#cbd5e1] pb-4 lg:flex-row lg:items-center">
       <div className="min-w-0">
@@ -92,12 +92,12 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
           </span>
         </div>
         <p className="mt-1.5 text-sm leading-5 text-slate-600">
-          Overview of packaged commodity inspections, evidence status, compliance outcomes and pending officer actions.
+          Packaged commodity inspections
           {name && <span className="ml-2 text-slate-500">· Signed in as <strong className="font-semibold text-[#102a43]">{name}</strong></span>}
         </p>
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <button type="button" onClick={() => onNavigateToHistory?.({})} className="min-h-11 rounded-[8px] border border-[#cbd5e1] bg-white px-4 py-2 text-sm font-bold text-[#102a43] transition-colors hover:bg-slate-50 cursor-pointer">Open inspection register</button>
+      <div className="dashboard-actions flex shrink-0 flex-wrap items-center gap-2">
+        <button type="button" onClick={() => onNavigateToHistory?.({})} className="min-h-11 rounded-[8px] border border-[#cbd5e1] bg-white px-4 py-2 text-sm font-bold text-[#102a43] transition-colors hover:bg-slate-50 cursor-pointer">Open register</button>
         <button type="button" onClick={onStartNew} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[8px] bg-[#102a43] px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-[#163a5f] cursor-pointer"><Plus size={16} />Inspect product</button>
       </div>
     </header>
@@ -127,11 +127,11 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="overview-title" className="civic-section-title text-lg font-extrabold tracking-tight text-[#102a43]">Inspection overview</h2>
-          <p className="mt-0.5 pl-4 text-xs text-slate-600">Authoritative counts from the inspection register.</p>
+          <p className="mt-0.5 pl-4 text-xs text-slate-600">Current inspection register</p>
         </div>
-        <span className="rounded-[6px] border border-[#cbd5e1] bg-white px-2.5 py-1 text-xs font-bold tabular-nums text-slate-700">{total} total records</span>
+        <span className="rounded-[6px] border border-[#cbd5e1] bg-white px-2.5 py-1 text-xs font-bold tabular-nums text-slate-700">{total} {total === 1 ? 'record' : 'records'}</span>
       </div>
-      <div className="grid gap-px overflow-hidden rounded-[8px] border border-[#cbd5e1] bg-[#cbd5e1] sm:grid-cols-2 xl:grid-cols-4">
+      <div className="metric-strip grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-[#cbd5e1] bg-[#cbd5e1] lg:grid-cols-4">
         <MetricCard label="Total inspections" value={total} note="All recorded inspections" icon={ClipboardList} onClick={() => onNavigateToHistory?.({})} />
         <MetricCard label="Compliant / Clear" value={compliance.compliant_clear} note="No confirmed violations or pending action" icon={FileCheck2} tone="green" />
         <MetricCard label="Non-Compliant" value={compliance.non_compliant} note="Confirmed statutory violations" icon={AlertCircle} tone="red" onClick={() => onNavigateToHistory?.({ disposition: 'VIOLATIONS_FOUND' })} />
@@ -143,15 +143,15 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#cbd5e1] bg-slate-50/70 px-5 py-3.5">
         <div>
           <h2 className="civic-section-title text-lg font-extrabold tracking-tight text-[#102a43]">Attention required</h2>
-          <p className="mt-0.5 pl-4 text-xs text-slate-600">Workflow detail breakdown from stored report dispositions.</p>
+          <p className="mt-0.5 pl-4 text-xs text-slate-600">Select a category to open matching inspections.</p>
         </div>
-        <span className="rounded-[6px] border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-extrabold tabular-nums text-amber-800">{attentionTotal} stored attention flags</span>
+        <span className="rounded-[6px] border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-extrabold tabular-nums text-amber-800">{attentionTotal} flagged</span>
       </div>
-      <div className="grid gap-px bg-[#cbd5e1] lg:grid-cols-3">
+      <div className="attention-list grid gap-px bg-[#cbd5e1] md:grid-cols-3">
         {[
-          ['Confirmed non-compliance', 'Violation', attention.violations_found, 'VIOLATIONS_FOUND', AlertCircle, 'border-red-200 bg-red-50 text-red-800', 'text-[#b42318]'],
-          ['Officer review required', 'Review', attention.review_required, 'REVIEW_REQUIRED', AlertTriangle, 'border-amber-200 bg-amber-50 text-amber-800', 'text-[#92400e]'],
-          ['Additional package evidence required', 'Incomplete', attention.incomplete_inspection, 'INCOMPLETE_INSPECTION', ShieldCheck, 'border-slate-300 bg-slate-100 text-slate-700', 'text-[#102a43]'],
+          ['Confirmed non-compliance', 'Violation', attention.violations_found, 'VIOLATIONS_FOUND', AlertCircle, 'status-violation', 'text-[#b42318]'],
+          ['Officer review required', 'Review', attention.review_required, 'REVIEW_REQUIRED', AlertTriangle, 'status-review', 'text-[#92400e]'],
+          ['Additional package evidence required', 'Incomplete', attention.incomplete_inspection, 'INCOMPLETE_INSPECTION', ShieldCheck, 'status-neutral', 'text-[#102a43]'],
         ].map(([label, badge, value, filter, Icon, badgeClass, countClass]) => (
           <button
             key={label}
@@ -160,7 +160,7 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
             className="civic-grid-cell flex flex-col justify-between gap-3 bg-white p-4 text-left transition-colors hover:bg-slate-50/90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087f83]"
           >
             <div className="flex items-center justify-between gap-3">
-              <span className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-bold uppercase tracking-[0.04em] ${badgeClass}`}>
+              <span className={`status-badge ${badgeClass}`}>
                 <Icon size={12} className="shrink-0" aria-hidden="true" />
                 {badge}
               </span>
@@ -194,33 +194,33 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[920px] text-left text-sm">
-            <thead className="bg-slate-50/90 text-xs uppercase tracking-[0.08em] text-slate-600">
-              <tr>
-                <th className="px-5 py-3.5">Product category</th>
-                <th className="px-4 py-3.5">Last updated</th>
-                <th className="px-4 py-3.5">Captures</th>
-                <th className="px-4 py-3.5">Workflow</th>
-                <th className="px-4 py-3.5">Finding</th>
-                <th className="px-5 py-3.5 text-right">Action</th>
+          <table role="table" aria-label="Recent inspections" className="record-table w-full text-left text-sm">
+            <thead role="rowgroup" className="bg-slate-50/90 text-xs uppercase tracking-[0.08em] text-slate-600">
+              <tr role="row">
+                <th role="columnheader" className="px-5 py-3.5">Product category</th>
+                <th role="columnheader" className="px-4 py-3.5">Last updated</th>
+                <th role="columnheader" className="px-4 py-3.5">Captures</th>
+                <th role="columnheader" className="px-4 py-3.5">Workflow</th>
+                <th role="columnheader" className="px-4 py-3.5">Finding</th>
+                <th role="columnheader" className="px-5 py-3.5 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
+            <tbody role="rowgroup" className="divide-y divide-slate-200">
               {recent.map((item) => {
                 const finding = disposition(item);
                 const finalized = item.lifecycle_status === 'FINALIZED';
                 return (
-                  <tr key={item.inspection_id}>
-                    <td className="px-5 py-4 font-bold text-slate-900">
+                  <tr role="row" key={item.inspection_id}>
+                    <td role="cell" data-label="Category" className="px-5 py-4 font-bold text-slate-900">
                       {categoryLabel(item.product_category)}
                       {item.created_by_username && <span className="mt-1 block text-xs font-normal text-slate-500">Inspector: {item.created_by_username}</span>}
                     </td>
-                    <td className="px-4 py-4 tabular-nums text-slate-600">{formatDate(item.updated_at)}</td>
-                    <td className="px-4 py-4 font-semibold tabular-nums text-slate-700">{item.capture_count ?? 0}</td>
-                    <td className="px-4 py-4"><span className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700">{lifecycleLabels[item.lifecycle_status] || 'Draft'}</span></td>
-                    <td className="px-4 py-4">{finding ? <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${finding.className}`}>{finding.label}</span> : <span className="text-xs text-slate-500">Not evaluated</span>}</td>
-                    <td className="px-5 py-4">
-                      <div className="flex justify-end gap-2">
+                    <td role="cell" data-label="Updated" className="px-4 py-4 tabular-nums text-slate-600">{formatDate(item.updated_at)}</td>
+                    <td role="cell" data-label="Captures" className="px-4 py-4 font-semibold tabular-nums text-slate-700">{item.capture_count ?? 0}</td>
+                    <td role="cell" data-label="Workflow" className="px-4 py-4"><span className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700">{lifecycleLabels[item.lifecycle_status] || 'Draft'}</span></td>
+                    <td role="cell" data-label="Finding" className="px-4 py-4">{finding ? <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${finding.className}`}>{finding.label}</span> : <span className="text-xs text-slate-500">Not evaluated</span>}</td>
+                    <td role="cell" data-label="Actions" className="px-5 py-4">
+                      <div className="record-actions flex justify-end gap-2">
                         {item.has_report && <>
                           <button type="button" onClick={() => downloadReportPdf(item.inspection_id)} className="border border-slate-300 bg-white px-3 py-2 text-xs font-bold hover:bg-slate-50">PDF</button>
                           <button type="button" onClick={() => downloadReportDocx(item.inspection_id)} className="border border-slate-300 bg-white px-3 py-2 text-xs font-bold hover:bg-slate-50"><Download size={13} className="inline" /> Word</button>

@@ -1,7 +1,31 @@
-import React from 'react';
+import { useState } from 'react';
 import { Camera, AlertCircle, CheckCircle2, EyeOff } from 'lucide-react';
 import EvidenceOverlay from './EvidenceOverlay';
 import { sourceCapture } from '../../services/captureCoverage';
+
+// The raster and SVG share one sized canvas. A new source remounts at fit.
+function PhotoViewport({ src, label, children }) {
+  const [scale, setScale] = useState(1);
+  const [ratio, setRatio] = useState(null);
+  return (
+    <div className="photo-viewport">
+      <div className="photo-scroll" role="region" tabIndex={0}
+        aria-label={`${label} photograph. Zoom in and use arrow keys or swipe to pan.`}>
+        <div className="photo-canvas" style={{ '--scale': scale, '--ratio': ratio }}>
+          <img src={src} alt={`${label} Package View`}
+            onLoad={({ currentTarget }) => setRatio(currentTarget.naturalWidth / currentTarget.naturalHeight)} />
+          {children}
+        </div>
+      </div>
+      <div className="photo-tools" role="group" aria-label="Photograph magnification">
+        <button type="button" aria-label="Zoom out" disabled={scale === 1} onClick={() => setScale(scale - 0.5)}>−</button>
+        <output aria-label="Zoom level">{scale * 100}%</output>
+        <button type="button" aria-label="Zoom in" disabled={scale === 4} onClick={() => setScale(scale + 0.5)}>+</button>
+        <button type="button" disabled={scale === 1} onClick={() => setScale(1)}>Reset</button>
+      </div>
+    </div>
+  );
+}
 
 /**
  * EvidenceImageViewer handles multi-view image rendering, overlay alignment,
@@ -13,6 +37,7 @@ export const EvidenceImageViewer = ({
   activeViewId = 'FRONT',
   sourceId = null,
   onSelectView = null,
+  onReturn = null,
   selectedEvidenceIds = [],
   selectedFinding = null,
   selectedFieldName = null,
@@ -68,26 +93,26 @@ export const EvidenceImageViewer = ({
                     ? 'bg-[#102a43] text-white shadow-sm'
                     : hasCapture
                       ? 'border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
-                      : 'text-slate-400 hover:bg-white hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300'
+                      : 'text-slate-600 hover:bg-white hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300'
                 }`}
               >
                 {hasCapture && <CheckCircle2 className={`h-3.5 w-3.5 ${isActive ? 'text-emerald-300' : 'text-emerald-500'}`} />}
                 <span>{v.display_name}</span>
-                {!v.required && <span className="text-[10px] opacity-70">optional</span>}
+                {!v.required && <span className="text-[11px]">optional</span>}
               </button>
             );
           })}
         </div>
       </div>
 
-      <div className="relative flex min-h-[280px] max-h-[550px] items-center justify-center bg-[#0b1724] p-3 sm:min-h-[400px]">
+      {onReturn && (
+        <button type="button" className="w-full border-t px-4 text-left text-sm font-semibold text-teal-800" onClick={onReturn}>
+          ← Return to review
+        </button>
+      )}
+      <div className="relative flex min-h-[240px] min-w-0 items-center justify-center bg-[#0b1724] p-2">
         {imageUrl ? (
-          <div className="relative inline-block max-h-[525px] max-w-full overflow-hidden rounded-xl border border-white/10 bg-black shadow-[0_16px_36px_rgba(0,0,0,0.25)]">
-            <img
-              src={imageUrl}
-              alt={`${activeViewConfig?.display_name || activeViewId} Package View`}
-              className="block max-h-[525px] w-auto select-none object-contain"
-            />
+          <PhotoViewport key={imageUrl} src={imageUrl} label={activeViewConfig?.display_name || activeViewId}>
             <EvidenceOverlay
               width={imageWidth}
               height={imageHeight}
@@ -97,7 +122,7 @@ export const EvidenceImageViewer = ({
               selectedFinding={selectedFinding}
               onSelectEvidence={onSelectEvidence}
             />
-          </div>
+          </PhotoViewport>
         ) : activeCapture ? (
           <div className="max-w-md space-y-4 p-8 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-slate-300 ring-1 ring-white/10">

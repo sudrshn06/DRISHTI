@@ -28,6 +28,8 @@ def test_detected_information_must_be_reviewed_before_report_finalization():
 
     assert "packageInfoReviewed" in source
     assert "readyToReviewReport = canFinalize && packageInfoReviewed" in source
+    assert "<FinalizationDialog" in source
+    source = _frontend_source("components/inspection/FinalizationDialog.jsx")
     assert "I have reviewed this inspection report and approve it for finalization." in source
     assert "disabled={finalizing || !reportApproved}" in source
     assert "Approve and finalize report" in source
@@ -37,7 +39,10 @@ def test_photo_flow_is_mobile_friendly_and_unreadable_is_not_absent():
     inspection_source = _frontend_source("pages/MultiViewInspection.jsx")
     package_source = _frontend_source("components/inspection/PackageInformationCard.jsx")
 
-    assert 'capture="environment"' in inspection_source
+    assert "<CaptureChecklist" in inspection_source
+    checklist = _frontend_source("components/inspection/CaptureChecklist.jsx")
+    assert 'capture="environment"' in checklist
+    assert "handleFileSelection(view.view_id, event)" in checklist
     assert "Package information detected" in package_source
     assert "Take another photograph" in package_source
     assert "Unreadable information is kept for officer review and is not treated as legally absent" in package_source

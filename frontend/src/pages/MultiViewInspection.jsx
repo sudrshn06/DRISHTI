@@ -1,13 +1,14 @@
 import { useState, useEffect, useRef } from 'react';
 import { captureCoverage } from '../services/captureCoverage';
-import InspectionDialog from '../components/inspection/InspectionDialog';
+import FinalizationDialog from '../components/inspection/FinalizationDialog';
+import CaptureChecklist from '../components/inspection/CaptureChecklist';
 import InspectionContextEditor from '../components/inspection/InspectionContextEditor';
-import InspectionProgress from '../components/inspection/InspectionProgress';
+import InspectionHeader from '../components/inspection/InspectionHeader';
 import { foodQuestions } from '../services/foodContext';
 import {
   Camera, CheckCircle2, AlertCircle, RefreshCw, Layers,
   ChevronDown, ChevronRight, HelpCircle, Lock, FileText, Download,
-  CheckSquare, AlertTriangle, ShieldCheck, ArrowLeft, WifiOff, History
+  CheckSquare, ArrowLeft, WifiOff, History
 } from 'lucide-react';
 import {
   startInspection, uploadCapture, getActivePlan, updateInspectionContext,
@@ -24,6 +25,7 @@ import { isRegulatoryEscalationAvailable } from '../services/regulatoryEscalatio
 import EvidenceImageViewer from '../components/ocr/EvidenceImageViewer';
 import EvidenceInspectorPanel, { PackagePresentationChecks } from '../components/ocr/EvidenceInspectorPanel';
 import DetectedPackageContextCard from '../components/inspection/DetectedPackageContextCard';
+import FindingReview from '../components/inspection/FindingReview';
 import OfficerResultSummary from '../components/inspection/OfficerResultSummary';
 import PackageInformationCard from '../components/inspection/PackageInformationCard';
 import DeclarationCorrectionModal from '../components/inspection/DeclarationCorrectionModal';
@@ -375,7 +377,9 @@ const MultiViewInspection = ({
     if (file) handleUpload(viewId, file);
   };
 
+  const [reviewOrigin, setReviewOrigin] = useState(null);
   const handleSelectEvidence = (evidenceIds, captureId, viewId, finding = null, fieldName = null) => {
+    setReviewOrigin(null);
     setSourceId(captureId || null);
     setSelectedEvidenceIds(evidenceIds || []);
     setSelectedFinding(finding);
@@ -593,6 +597,20 @@ const MultiViewInspection = ({
     section?.focus({ preventScroll: true });
     section?.scrollIntoView({ block: 'start' });
   };
+  const locateEvidence = (ids, captureId, viewId, field, origin) => {
+    handleSelectEvidence(ids, captureId, viewId, null, field);
+    setReviewOrigin(origin);
+    scrollToWorkflowSection('source-photograph');
+  };
+  const returnToReview = () => {
+    if (reviewOrigin?.isConnected) {
+      reviewOrigin.focus({ preventScroll: true });
+      reviewOrigin.scrollIntoView({ block: 'center' });
+    } else {
+      scrollToWorkflowSection('assessment-section');
+    }
+    setReviewOrigin(null);
+  };
   const openFinalizeDialog = () => {
     setError('');
     setReportApproved(false);
@@ -601,81 +619,14 @@ const MultiViewInspection = ({
   return (
     <main className="portal-page space-y-6 py-6 pb-40 lg:pb-8">
       
-      {/* Top Inspector Journey Workflow Header */}
-      <header className="portal-card border-t-4 border-t-[#087f83] p-4 sm:p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#cbd5e1] dark:border-slate-700">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-[#e8f6f5] dark:bg-teal-950/40 text-[#087f83] dark:text-teal-400 rounded-[8px] border border-[#bfd3e2] dark:border-teal-800">
-              <ShieldCheck size={20} />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="civic-section-title text-lg font-extrabold tracking-tight text-[#102a43] dark:text-slate-100">
-                  Inspection Record
-                </h1>
-                <span className={`px-2.5 py-0.5 text-xs font-semibold rounded-full border ${currentBadge.bg} ${currentBadge.text} ${currentBadge.border} flex items-center gap-1`}>
-                  {isFinalized && <Lock size={12} />}
-                  {currentBadge.label}
-                </span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 pl-4 tabular-nums">
-                Inspection date: {session.reference_date}{session.regulatory_product_class && session.regulatory_product_class !== 'UNKNOWN' ? ` • ${translateEnum(session.regulatory_product_class)}` : ''}
-              </p>
-            </div>
-          </div>
-
-          {/* Action Area: Back to History, Finalize Button or Report Download Group */}
-          <div className="flex flex-wrap items-center gap-2">
-            {onBackToHistory && (
-              <button
-                onClick={onBackToHistory}
-                className="flex min-h-11 items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600"
-              >
-                <ArrowLeft size={14} /> Back to History
-              </button>
-            )}
-            {isFinalized ? (
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={async () => {
-                    try {
-                      await downloadReportPdf(session.inspection_id);
-                    } catch (err) {
-                      console.error('Failed to download PDF report', err);
-                    }
-                  }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors cursor-pointer"
-                >
-                  <Download size={14} /> Download PDF report
-                </button>
-                <button
-                  onClick={async () => {
-                    try {
-                      await downloadReportDocx(session.inspection_id);
-                    } catch (err) {
-                      console.error('Failed to download DOCX report', err);
-                    }
-                  }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-                >
-                  <FileText size={14} /> Download Word report
-                </button>
-              </div>
-            ) : canFinalize ? (
-              <button
-                onClick={openFinalizeDialog}
-                disabled={!readyToReviewReport}
-                title={!packageInfoReviewed ? 'Confirm the detected package information first' : undefined}
-                className="flex min-h-12 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <CheckSquare size={18} /> Review and finalize report
-              </button>
-            ) : null}
-          </div>
-        </div>
-
-        <InspectionProgress steps={steps} />
-      </header>
+      <InspectionHeader
+        currentBadge={currentBadge} isFinalized={isFinalized} session={session}
+        productClass={translateEnum(session.regulatory_product_class)}
+        onBackToHistory={onBackToHistory} canFinalize={canFinalize}
+        readyToReviewReport={readyToReviewReport} packageInfoReviewed={packageInfoReviewed}
+        openFinalizeDialog={openFinalizeDialog} steps={steps}
+        onJump={scrollToWorkflowSection} hasAnalysis={hasAnalysis}
+      />
 
       {/* Finalized Actions Panel */}
       {isFinalized && (
@@ -832,6 +783,7 @@ const MultiViewInspection = ({
             captures={session.captures || []}
             activeViewId={activeViewId}
             sourceId={sourceId}
+            onReturn={reviewOrigin ? returnToReview : null}
             onSelectView={(id) => handleSelectEvidence([], null, id)}
             selectedEvidenceIds={selectedEvidenceIds}
             selectedFinding={selectedFinding}
@@ -844,137 +796,23 @@ const MultiViewInspection = ({
             onSelectEvidence={handleSelectEvidence}
           />
 
-          {/* Capture Stepper & Progress */}
-          <div className="portal-card p-5 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-              <h2 className="civic-section-title text-lg font-extrabold tracking-tight text-[#102a43] dark:text-slate-100">Photograph package sides</h2>
-              <div className="text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-400">
-                {uniqueCapturedRequired} of {requiredViews.length} requested sides photographed
-              </div>
-            </div>
-
-            {session.capture_status !== 'COMPLETE_EVIDENCE_CAPTURE' && (
-              <div className="mb-4 p-3.5 bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 rounded-lg text-xs leading-relaxed flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Camera className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>Photograph the requested sides. Information that cannot be read clearly will be sent for officer review, not treated as missing.</span>
-                </div>
-                {requiredViews.find(v => !session.captures.some(c => c.view_id === v.view_id)) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextMissing = requiredViews.find(v => !session.captures.some(c => c.view_id === v.view_id));
-                      if (nextMissing) handleSelectEvidence([], null, nextMissing.view_id);
-                    }}
-                    className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded text-[11px] shrink-0 cursor-pointer shadow-sm"
-                  >
-                    Photograph {requiredViews.find(v => !session.captures.some(c => c.view_id === v.view_id))?.display_name}
-                  </button>
-                )}
-              </div>
-            )}
-            
-            {/* Progress Bar */}
-            <div className="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-2 mb-6">
-              <div 
-                className={`h-2 rounded-full transition-all duration-300 ${session.capture_status === 'COMPLETE_EVIDENCE_CAPTURE' ? 'bg-emerald-500' : 'bg-indigo-600'}`} 
-                style={{ width: `${(uniqueCapturedRequired / Math.max(1, requiredViews.length)) * 100}%` }}
-              ></div>
-            </div>
-
-            {!isFinalized && <p className="mb-3 text-xs leading-5">Check the sides, ends and folds for more declarations. Rotate curved packs for overlapping views and photograph each labelled insert, tag or component separately.</p>}
-            {coverageWarnings.length > 0 && (
-              <section aria-label="Photograph review" aria-live="polite" className="mb-4 rounded-lg border border-amber-300 p-3 text-xs leading-5">
-                <h3 className="font-semibold">Check photograph coverage</h3>
-                <ul className="my-1 space-y-1">
-                  {coverageWarnings.map(({ view, issues }) => (
-                    <li key={view.view_id}><strong>{view.display_name}</strong> — {issues.join(' ')}</li>
-                  ))}
-                </ul>
-                {!isFinalized && <p>Use the camera control for the affected side to add a clear, separate photograph.</p>}
-                <p>These checks do not establish that a declaration is missing.</p>
-              </section>
-            )}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {activePlan?.views.map(view => {
-                const capturesForView = session.captures.filter(c => c.view_id === view.view_id);
-                const latestCapture = capturesForView[capturesForView.length - 1];
-                const isCurrentActive = view.view_id === activeViewId;
-                
-                return (
-                  <div
-                    key={view.view_id}
-                    className={`border rounded-xl p-3.5 cursor-pointer transition-all ${
-                      isCurrentActive
-                        ? 'border-indigo-500 ring-2 ring-indigo-500/20 bg-indigo-50/20 dark:bg-indigo-950/20'
-                        : latestCapture
-                        ? 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/30'
-                        : 'border-dashed border-slate-300 dark:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        {latestCapture ? (
-                          <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
-                        ) : (
-                          <div className="w-5 h-5 rounded-full border-2 border-slate-300 dark:border-slate-600 border-dashed shrink-0" />
-                        )}
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <button type="button" aria-pressed={isCurrentActive} className="min-h-11 text-left text-xs font-semibold"
-                              onClick={() => { handleSelectEvidence([], null, view.view_id); scrollToWorkflowSection('source-photograph'); }}>
-                              {view.display_name}
-                            </button>
-                            {!view.required && <span className="text-[10px] bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 px-1.5 py-0.2 rounded-full">Opt</span>}
-                          </div>
-                        </div>
-                      </div>
-                      
-                      <div className="flex flex-wrap items-center gap-2">
-                        {pendingUploads[view.view_id] && (
-                          <button
-                            type="button"
-                            onClick={() => handleRetryUpload(view.view_id)}
-                            disabled={!isOnline || uploadingView === view.view_id}
-                            className="min-h-10 rounded-lg bg-amber-600 px-3 py-2 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50"
-                          >
-                            Retry photograph
-                          </button>
-                        )}
-                        {isFinalized ? (
-                          <span className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 rounded-lg">
-                            {latestCapture ? <><Lock size={12} /> Captured · Locked</> : 'Not captured'}
-                          </span>
-                        ) : (
-                          <label className={`flex min-h-10 cursor-pointer items-center gap-1 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${latestCapture ? 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200' : 'bg-indigo-600 text-white hover:bg-indigo-700'}`}>
-                            {uploadingView === view.view_id ? (
-                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                            ) : latestCapture ? (
-                              <><Camera className="w-3.5 h-3.5" /> Take again</>
-                            ) : (
-                              <><Camera className="w-3.5 h-3.5" /> Take photo</>
-                            )}
-                            <input
-                              type="file"
-                              accept="image/*"
-                              capture="environment"
-                              aria-label={`Take photograph — ${view.display_name}`}
-                              className="sr-only"
-                              onChange={(event) => handleFileSelection(view.view_id, event)}
-                              disabled={uploadingView === view.view_id || isFinalized}
-                            />
-                          </label>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <CaptureChecklist
+              views={activePlan?.views || []} session={session} requiredViews={requiredViews}
+              uniqueCapturedRequired={uniqueCapturedRequired} coverageWarnings={coverageWarnings}
+              activeViewId={activeViewId} isFinalized={isFinalized} pendingUploads={pendingUploads}
+              uploadingView={uploadingView} isOnline={isOnline}
+              handleRetryUpload={handleRetryUpload} handleFileSelection={handleFileSelection}
+              openView={(id) => {
+                handleSelectEvidence([], null, id);
+                scrollToWorkflowSection('source-photograph');
+              }}
+            />
           </div>
-          </div>
-          <div className="workspace-assessment space-y-6">
+          <div id="assessment-section" tabIndex={-1} className="workspace-assessment space-y-6">
             {hasAnalysis && <OfficerResultSummary session={session} />}
+
+            <FindingReview findings={statutoryFindings} captures={session.captures || []}
+              views={activePlan?.views} onLocate={locateEvidence} />
 
             {/* Inspection Analysis Header & Clarification Box */}
             <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-5">
@@ -1119,10 +957,7 @@ const MultiViewInspection = ({
                 session={session}
                 review={session.package_information_review}
                 views={activePlan?.views}
-                onLocate={(ids, captureId, viewId, field) => {
-                  handleSelectEvidence(ids, captureId, viewId, null, field);
-                  scrollToWorkflowSection('source-photograph');
-                }}
+                onLocate={locateEvidence}
                 savingReview={reviewSaving}
                 onReviewed={handleConfirmPackageInformation}
                 onCorrect={handleCorrectCandidate}
@@ -1142,10 +977,7 @@ const MultiViewInspection = ({
                 ruleEvaluations={session.rule_evaluations || []}
                 aggregatedCandidates={session.aggregated_candidates || []}
                 captures={session.captures || []}
-                onSelectEvidence={(...args) => {
-                  handleSelectEvidence(...args);
-                  scrollToWorkflowSection('source-photograph');
-                }}
+                onSelectEvidence={(ids, capture, view, _, field, origin) => locateEvidence(ids, capture, view, field, origin)}
                 regulatoryProductClass={session.regulatory_product_class || 'UNKNOWN'}
                 productOrigin={session.product_origin || 'UNKNOWN'}
                 foodLabelEvaluations={session.food_label_evaluations || []}
@@ -1196,6 +1028,11 @@ const MultiViewInspection = ({
             >
               <RefreshCw className={uploadingView === firstPendingViewId ? 'animate-spin' : ''} size={19} /> Retry waiting photograph
             </button>
+          ) : needsDetectedContextConfirmation ? (
+            <button type="button" className="min-h-12 w-full bg-indigo-600 text-sm font-semibold text-white"
+              onClick={() => scrollToWorkflowSection('assessment-section')}>
+              Review detected context
+            </button>
           ) : hasAnalysis && !packageInfoReviewed ? (
             <button
               type="button"
@@ -1219,6 +1056,7 @@ const MultiViewInspection = ({
       {correctionItem && (
         <DeclarationCorrectionModal
           item={correctionItem}
+          imageUrls={imageUrls}
           captures={session.captures || []}
           saving={correctionSaving}
           error={correctionError}
@@ -1231,98 +1069,14 @@ const MultiViewInspection = ({
 
       {/* Finalization Modal */}
       {showFinalizeModal && (
-        <InspectionDialog titleId="finalize-report-title" busy={finalizing}
-          onClose={() => { setReportApproved(false); setShowFinalizeModal(false); }}>
-          <div className="space-y-4 p-4 sm:p-6">
-            {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 rounded-lg">
-                <CheckSquare size={22} />
-              </div>
-              <div>
-                <h3 id="finalize-report-title" className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Review and finalize inspection report
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Confirm that you reviewed the package information, findings, photographs, and legal requirements.
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-slate-50 dark:bg-slate-900/50 rounded-lg p-3.5 text-xs space-y-2 border border-slate-200 dark:border-slate-700">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Legal requirements checked:</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200">{statutoryFindings.length}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Non-compliant findings:</span>
-                <span className={`font-semibold ${failCount > 0 ? 'text-rose-600' : 'text-slate-700 dark:text-slate-300'}`}>
-                  {failCount}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Documented review / technical items:</span>
-                <span className={`font-semibold ${advisoryReviewCount > 0 ? 'text-amber-600' : 'text-slate-700 dark:text-slate-300'}`}>
-                  {advisoryReviewCount}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Package photographs:</span>
-                <span className="font-semibold text-slate-700 dark:text-slate-300">
-                  {session.capture_status === 'COMPLETE_EVIDENCE_CAPTURE' ? 'Requested sides photographed' : 'Additional photographs needed'}
-                </span>
-              </div>
-            </div>
-
-            {failCount > 0 && (
-              <div className="p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-lg text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
-                <AlertTriangle size={16} className="shrink-0 mt-0.5 text-rose-600" />
-                <p>
-                  This inspection contains non-compliant findings. Finalizing will create a locked non-compliance report for officer review and follow-up.
-                </p>
-              </div>
-            )}
-
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Once finalized, the inspection is locked. Photographs and confirmed details cannot be changed.
-            </p>
-
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-300 bg-slate-50 p-4 text-sm dark:border-slate-600 dark:bg-slate-900/40">
-              <input
-                type="checkbox"
-                checked={reportApproved}
-                onChange={(event) => setReportApproved(event.target.checked)}
-                className="mt-0.5 h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-              />
-              <span className="font-medium text-slate-800 dark:text-slate-200">
-                I have reviewed this inspection report and approve it for finalization.
-              </span>
-            </label>
-
-            <div className="flex flex-wrap justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setReportApproved(false);
-                  setShowFinalizeModal(false);
-                }}
-                disabled={finalizing}
-                className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600 rounded-lg transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleFinalize}
-                disabled={finalizing || !reportApproved}
-                className="flex min-h-12 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {finalizing ? <RefreshCw size={14} className="animate-spin" /> : <CheckSquare size={14} />}
-                Approve and finalize report
-              </button>
-            </div>
-          </div>
-        </InspectionDialog>
+        <FinalizationDialog
+          session={session} statutoryFindings={statutoryFindings}
+          failCount={failCount} advisoryReviewCount={advisoryReviewCount}
+          error={error} finalizing={finalizing}
+          reportApproved={reportApproved} setReportApproved={setReportApproved}
+          handleFinalize={handleFinalize}
+          onClose={() => { setReportApproved(false); setShowFinalizeModal(false); }}
+        />
       )}
     </main>
   );

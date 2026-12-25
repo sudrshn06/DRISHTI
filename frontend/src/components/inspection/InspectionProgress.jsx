@@ -1,19 +1,35 @@
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, ChevronDown } from 'lucide-react';
 
-export default function InspectionProgress({ steps }) {
+export default function InspectionProgress({ steps, onJump, hasAnalysis }) {
+  const targets = {
+    photos: 'package-photo-section',
+    confirm: hasAnalysis ? 'package-information-section' : null,
+    assessment: 'assessment-section',
+  };
   return (
-    <ol aria-label="Inspection progress" className="grid grid-cols-2 gap-2 border-t pt-4 text-xs sm:grid-cols-3 xl:grid-cols-6">
-      {steps.map(step => (
-        <li key={step.id} className={`flex items-center gap-2 rounded-lg border p-2 ${
-          step.done ? 'border-emerald-200 text-emerald-800 dark:text-emerald-300'
-          : step.active ? 'border-indigo-500 font-bold text-indigo-800 dark:text-indigo-200'
-          : 'border-slate-200 text-slate-600 dark:text-slate-300'
-        }`}>
-          {step.done ? <CheckCircle2 aria-hidden size={16} className="shrink-0" />
-            : <span aria-hidden className={`h-3 w-3 shrink-0 rounded-full border ${step.active ? 'bg-indigo-600' : ''}`} />}
-          <span><span className="sr-only">{step.done ? 'Complete' : step.active ? 'Active' : 'Pending'} — </span>{step.label}</span>
-        </li>
-      ))}
+    <ol aria-label="Inspection progress" className="inspection-steps">
+      {steps.map((step, index) => {
+        const target = targets[step.id];
+        const content = (
+          <>
+            {step.done ? <CheckCircle2 size={16} aria-hidden /> : <span aria-hidden>{index + 1}</span>}
+            <span>
+              <span className="sr-only">{step.done ? 'Complete' : step.active ? 'Active' : 'Pending'} — </span>
+              {step.label}
+            </span>
+            {target && <ChevronDown size={14} aria-hidden />}
+          </>
+        );
+        return (
+          <li key={step.id} data-state={step.done ? 'done' : step.active ? 'active' : 'pending'}>
+            {target ? (
+              <button type="button" aria-controls={target} onClick={() => onJump(target)}>
+                {content}
+              </button>
+            ) : <span>{content}</span>}
+          </li>
+        );
+      })}
     </ol>
   );
 }

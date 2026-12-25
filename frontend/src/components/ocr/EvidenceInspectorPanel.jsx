@@ -1,3 +1,4 @@
+import { priorityFinding } from '../../services/declarationLabel';
 import React, { useState } from 'react';
 import { Eye, Layers, FileText, ChevronDown, ChevronUp, Info } from 'lucide-react';
 import { getGroundedExplanation } from '../../services/api';
@@ -406,8 +407,8 @@ export const EvidenceInspectorPanel = ({
       rules = rulesList.filter(r => r.rule_id === req.ruleId);
     }
 
-    const primaryRule = rules[0] || null;
-    const ruleStatus = primaryRule?.status || null;
+    const primaryRule = priorityFinding(rules);
+    const ruleStatus = rules[0]?.status || null;
     const candidateStatus = matches[0]?.status || null;
     
     // Resolve overall status
@@ -474,6 +475,7 @@ export const EvidenceInspectorPanel = ({
         {regulatoryProductClass === 'FOOD' && (
           <div className="flex border-b border-slate-200 dark:border-slate-700 pb-1 gap-2">
             <button
+              aria-pressed={activeTab === 'METROLOGY'}
               onClick={() => { setActiveTab('METROLOGY'); setExpandedReq(null); }}
               className={`flex-1 py-1.5 text-xs font-extrabold text-center rounded-lg transition-all ${
                 activeTab === 'METROLOGY'
@@ -484,6 +486,7 @@ export const EvidenceInspectorPanel = ({
               Legal Metrology
             </button>
             <button
+              aria-pressed={activeTab === 'FOOD'}
               onClick={() => { setActiveTab('FOOD'); setExpandedReq(null); }}
               className={`flex-1 py-1.5 text-xs font-extrabold text-center rounded-lg transition-all ${
                 activeTab === 'FOOD'
@@ -512,36 +515,21 @@ export const EvidenceInspectorPanel = ({
                     : 'border-slate-250 dark:border-slate-700 hover:bg-slate-50/30'
                 }`}
               >
-                {/* List Header */}
-                <div 
-                  onClick={() => toggleReq(req.id)}
-                  className="flex items-center justify-between p-4 cursor-pointer select-none text-xs gap-3 flex-wrap"
-                >
-                  <div className="flex-1 min-w-0">
-                    <span className="font-bold text-slate-800 dark:text-slate-200">
-                      {req.name}
-                    </span>
-                    <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      {match.value}
-                    </span>
-                  </div>
-                  
-                  <div className="flex items-center gap-2.5 shrink-0" onClick={(e) => e.stopPropagation()}>
-                    <span className={`px-2.5 py-0.5 rounded font-bold uppercase text-[10px] border ${getStatusBadgeClass(getFriendlyStatus(match.status))}`}>
-                      {getFriendlyStatus(match.status)}
-                    </span>
-                    <button 
-                      onClick={() => toggleReq(req.id)}
-                      className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-350"
-                    >
-                      {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                    </button>
-                  </div>
-                </div>
+                <button type="button" aria-expanded={isExpanded} onClick={() => toggleReq(req.id)}
+                  className="finding-toggle">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold text-slate-900">{req.name}</span>
+                    <span className="mt-1 block truncate text-xs text-slate-600">{match.value}</span>
+                  </span>
+                  <span className={`status-badge ${getStatusBadgeClass(getFriendlyStatus(match.status))}`}>
+                    {getFriendlyStatus(match.status)}
+                  </span>
+                  {isExpanded ? <ChevronUp aria-hidden size={16} /> : <ChevronDown aria-hidden size={16} />}
+                </button>
 
                 {/* Expanded Details Drawer */}
                 {isExpanded && (
-                  <div className="portal-result-reveal px-4 pb-4 border-t border-slate-100 dark:border-slate-700 pt-3.5 space-y-4 text-xs">
+                  <div className="portal-result-reveal finding-body px-4 pb-4 border-t border-slate-100 dark:border-slate-700 pt-3.5 space-y-4 text-xs">
                     <div>
                       <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Regulatory provision</h4>
                       <p className="text-slate-750 dark:text-slate-300 leading-relaxed">{req.desc}</p>
@@ -587,9 +575,9 @@ export const EvidenceInspectorPanel = ({
 
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-700/60">
                       <div>
-                        {match.rule?.legal_reference && (
-                          <span className="text-[10px] text-slate-500 font-medium bg-slate-100 dark:bg-slate-750 px-2 py-0.5 rounded" title={match.rule.legal_reference}>
-                            {match.rule.legal_reference}
+                        {(match.rule?.source_reference || match.rule?.legal_reference) && (
+                          <span className="text-[10px] text-slate-500 font-medium bg-slate-100 dark:bg-slate-750 px-2 py-0.5 rounded" title={match.rule.source_reference || match.rule.legal_reference}>
+                            {match.rule.source_reference || match.rule.legal_reference}
                           </span>
                         )}
                       </div>
@@ -597,8 +585,8 @@ export const EvidenceInspectorPanel = ({
                       <div className="flex items-center gap-3">
                         {geomInfo.hasGeometry && onSelectEvidence ? (
                           <button
-                            onClick={() => {
-                              onSelectEvidence(match.evidenceIds, geomInfo.targetCaptureId, geomInfo.targetViewId, null, req.field);
+                            onClick={(event) => {
+                              onSelectEvidence(match.evidenceIds, geomInfo.targetCaptureId, geomInfo.targetViewId, null, req.field, event.currentTarget);
                             }}
                             className="inline-flex items-center gap-1 font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
                           >
