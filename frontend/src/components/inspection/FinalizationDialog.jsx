@@ -2,7 +2,7 @@ import { AlertTriangle, CheckSquare, RefreshCw } from 'lucide-react';
 import InspectionDialog from './InspectionDialog';
 
 export default function FinalizationDialog({
-  session, statutoryFindings, failCount, advisoryReviewCount, error, finalizing,
+  session, hasViolations, hasReviewItems, error, finalizing,
   reportApproved, setReportApproved, handleFinalize, onClose,
 }) {
   return (
@@ -25,22 +25,7 @@ export default function FinalizationDialog({
         </div>
 
         <div className="bg-slate-50 dark:bg-slate-900/50 rounded-lg p-3.5 text-xs space-y-2 border border-slate-200 dark:border-slate-700">
-          <div className="flex justify-between">
-            <span className="text-slate-500">Legal requirements checked:</span>
-            <span className="font-semibold text-slate-800 dark:text-slate-200">{statutoryFindings.length}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-slate-500">Non-compliant findings:</span>
-            <span className={`font-semibold ${failCount > 0 ? 'text-rose-600' : 'text-slate-700 dark:text-slate-300'}`}>
-              {failCount}
-            </span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-slate-500">Documented review / technical items:</span>
-            <span className={`font-semibold ${advisoryReviewCount > 0 ? 'text-amber-600' : 'text-slate-700 dark:text-slate-300'}`}>
-              {advisoryReviewCount}
-            </span>
-          </div>
+          {hasReviewItems && <p>Review items will remain documented in the finalized report.</p>}
           <div className="flex justify-between">
             <span className="text-slate-500">Package photographs:</span>
             <span className="font-semibold text-slate-700 dark:text-slate-300">
@@ -49,7 +34,7 @@ export default function FinalizationDialog({
           </div>
         </div>
 
-        {failCount > 0 && (
+        {hasViolations && (
           <div className="p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-lg text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
             <AlertTriangle size={16} className="shrink-0 mt-0.5 text-rose-600" />
             <p>

@@ -1,6 +1,7 @@
+import ReportDownloads from '../components/ReportDownloads';
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, AlertTriangle, ArrowRight, ClipboardList, Download, FileCheck2, FileText, Plus, ShieldCheck, Users } from 'lucide-react';
-import { downloadReportDocx, downloadReportPdf, getDashboardSummary } from '../services/api';
+import { AlertCircle, AlertTriangle, ArrowRight, ClipboardList, FileCheck2, FileText, Plus, ShieldCheck, Users } from 'lucide-react';
+import { getDashboardSummary } from '../services/api';
 
 const lifecycleLabels = { DRAFT: 'Draft', IN_PROGRESS: 'In progress', READY_FOR_REVIEW: 'Awaiting review', FINALIZED: 'Finalized' };
 const categoryLabel = (value) => ({ GENERIC_RETAIL_PACKAGE: 'Retail package', FOOD: 'Food product', COSMETIC: 'Cosmetic product', DRUG: 'Drug / medical product', NON_FOOD: 'Non-food product', UNKNOWN: 'Not specified' }[value] || value?.replaceAll('_', ' ').toLowerCase() || 'Not specified');
@@ -221,10 +222,7 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
                     <td role="cell" data-label="Finding" className="px-4 py-4">{finding ? <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${finding.className}`}>{finding.label}</span> : <span className="text-xs text-slate-500">Not evaluated</span>}</td>
                     <td role="cell" data-label="Actions" className="px-5 py-4">
                       <div className="record-actions flex justify-end gap-2">
-                        {item.has_report && <>
-                          <button type="button" onClick={() => downloadReportPdf(item.inspection_id)} className="border border-slate-300 bg-white px-3 py-2 text-xs font-bold hover:bg-slate-50">PDF</button>
-                          <button type="button" onClick={() => downloadReportDocx(item.inspection_id)} className="border border-slate-300 bg-white px-3 py-2 text-xs font-bold hover:bg-slate-50"><Download size={13} className="inline" /> Word</button>
-                        </>}
+                        {item.has_report && <ReportDownloads inspectionId={item.inspection_id} compact />}
                         <button type="button" onClick={() => onOpenInspection(item.inspection_id)} className="bg-[#102a43] px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#163a5f]">{finalized ? 'View record' : 'Continue'}</button>
                       </div>
                     </td>

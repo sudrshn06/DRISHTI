@@ -12,10 +12,10 @@ test('history search advertises the expanded stored-field coverage', () => {
   assert.match(history, /Product, brand, business, barcode, reference or status/);
 });
 
-test('prior inspections are visibly reference-only and never copied', () => {
+test('workspace omits historical references while the dedicated register remains available', () => {
   const inspection = source('pages/MultiViewInspection.jsx');
-  assert.match(inspection, /Previous inspections — reference only/);
-  assert.match(inspection, /outcomes, corrections, notes and findings are never copied/);
-  assert.match(inspection, /getRelatedInspections/);
-  assert.match(inspection, /View historical record/);
+  assert.doesNotMatch(inspection, /Previous inspections|View historical record|getRelatedInspections|relatedInspections/);
+  assert.doesNotMatch(source('services/api.js'), /\/related/);
+  assert.match(source('pages/InspectionHistory.jsx'), /getInspectionHistory/);
+  assert.match(inspection, /onBackToHistory/);
 });

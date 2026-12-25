@@ -15,6 +15,7 @@ from app.schemas.report import (
     ExtractedEvidenceItem
 )
 from app.services.report_service import (
+    format_report_date,
     FSSAI_2026_REGULATORY_NOTE,
     present_finding_reason,
     resolve_evidence_asset,
@@ -100,9 +101,7 @@ def _format_normalized_value(val: Optional[Dict[str, Any]]) -> str:
     if "name_text" in val:
         return val["name_text"]
     if "month" in val and "year" in val:
-        d_type = val.get("type", "DATE")
-        day_str = f"{val['day']}/" if val.get("day") else ""
-        return f"{d_type} {day_str}{val['month']:02d}/{val['year']}"
+        return format_report_date(val)
     if "email" in val or "phone" in val:
         parts = []
         if val.get("email"):

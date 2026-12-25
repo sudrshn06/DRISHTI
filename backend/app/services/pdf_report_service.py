@@ -20,6 +20,7 @@ from app.schemas.report import (
     ExtractedEvidenceItem
 )
 from app.services.report_service import (
+    format_report_date,
     FSSAI_2026_REGULATORY_NOTE,
     present_finding_reason,
     resolve_evidence_asset,
@@ -130,9 +131,7 @@ def _format_normalized_value(val: Optional[Dict[str, Any]]) -> str:
     if "name_text" in val:
         return val["name_text"]
     if "month" in val and "year" in val:
-        d_type = val.get("type", "DATE")
-        day_str = f"{val['day']}/" if val.get("day") else ""
-        return f"{d_type} {day_str}{val['month']:02d}/{val['year']}"
+        return format_report_date(val)
     if "email" in val or "phone" in val:
         parts = []
         if val.get("email"):
@@ -649,7 +648,7 @@ def generate_pdf_report(report: InspectionReportSnapshot) -> bytes:
 
         ev_rows.append([
             Paragraph(f"<b>{_declaration_label(ev)}</b>", table_cell_style),
-            Paragraph(_final_detected_value(ev), table_cell_style),
+            Paragraph(html_escape(_final_detected_value(ev)), table_cell_style),
             Paragraph(ev.status.replace("_", " ").title(), table_cell_style),
             Paragraph("Reconciled package evidence", table_cell_style),
             Paragraph(view_str, table_cell_style)

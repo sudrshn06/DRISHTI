@@ -48,11 +48,6 @@ export const getInspection = async (inspectionId) => {
   return response.data;
 };
 
-export const getRelatedInspections = async (inspectionId) => {
-  const response = await api.get(`/inspections/${inspectionId}/related`);
-  return response.data;
-};
-
 export const getWorkflowSummary = async (inspectionId) => {
   const response = await api.get(`/inspections/${inspectionId}/workflow`);
   return response.data;
@@ -114,49 +109,30 @@ export const getReport = async (inspectionId) => {
   return response.data;
 };
 
-export const downloadReportPdf = async (inspectionId, filename = null) => {
-  const response = await api.get(`/inspections/${inspectionId}/report.pdf`, {
-    responseType: 'blob',
-  });
-  const blob = response.data instanceof Blob ? response.data : new Blob([response.data], { type: 'application/pdf' });
-  const url = window.URL.createObjectURL(blob);
+async function downloadReport(inspectionId, format, mimeType, signature, filename) {
+  const { data } = await api.get(`/inspections/${inspectionId}/report.${format}`, { responseType: 'blob' });
+  if (!(data instanceof Blob) || data.type.split(';')[0] !== mimeType ||
+      await data.slice(0, signature.length).text() !== signature) {
+    throw new Error('Invalid report response');
+  }
+  const url = window.URL.createObjectURL(data);
   const link = document.createElement('a');
   link.href = url;
-  link.setAttribute('download', filename || 'DRISHTI_Inspection_Report.pdf');
+  link.download = filename;
   document.body.appendChild(link);
-  link.click();
-  setTimeout(() => {
-    try {
-      if (document.body.contains(link)) {
-        document.body.removeChild(link);
-      }
-      window.URL.revokeObjectURL(url);
-    } catch {}
-  }, 1000);
-};
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+  }
+}
 
-export const downloadReportDocx = async (inspectionId, filename = null) => {
-  const response = await api.get(`/inspections/${inspectionId}/report.docx`, {
-    responseType: 'blob',
-  });
-  const blob = response.data instanceof Blob ? response.data : new Blob([response.data], {
-    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  });
-  const url = window.URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.setAttribute('download', filename || 'DRISHTI_Inspection_Report.docx');
-  document.body.appendChild(link);
-  link.click();
-  setTimeout(() => {
-    try {
-      if (document.body.contains(link)) {
-        document.body.removeChild(link);
-      }
-      window.URL.revokeObjectURL(url);
-    } catch {}
-  }, 1000);
-};
+export const downloadReportPdf = (inspectionId, filename) =>
+  downloadReport(inspectionId, 'pdf', 'application/pdf', '%PDF-', filename || 'DRISHTI_Inspection_Report.pdf');
+
+export const downloadReportDocx = (inspectionId, filename) =>
+  downloadReport(inspectionId, 'docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'PK\x03\x04', filename || 'DRISHTI_Inspection_Report.docx');
 
 export const getInspectionHistory = async (params = {}) => {
   const cleanParams = {};

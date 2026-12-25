@@ -533,7 +533,6 @@ body > div.fixed.inset-0 {
 .finding-body h4 { color: var(--drishti-muted); font-size: 0.75rem; }
 @container (max-width: 500px) {
   .finding-toggle { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-  .finding-toggle .status-badge { grid-row: 2; justify-self: start; }
   .finding-toggle svg { grid-column: 2; grid-row: 1; }
 }
 
@@ -553,15 +552,14 @@ body > div.fixed.inset-0 {
 }
 .record-outcome .portal-result-reveal h2 { margin-top: 0; font-size: 1.25rem; }
 .record-outcome .portal-result-reveal p:last-child { margin-top: 2px; line-height: 1.4; }
-.record-outcome .record-counts { padding: 10px 16px; }
-.record-actions, .record-escalation, .record-actions button {
+.record-outcome .record-actions, .record-escalation, .record-outcome .record-actions button {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
-.record-actions { padding: 10px 16px; border-top: 1px solid var(--drishti-border); }
-.record-actions button {
+.record-outcome .record-actions { padding: 10px 16px; border-top: 1px solid var(--drishti-border); }
+.record-outcome .record-actions button {
   min-height: 44px;
   padding: 6px 12px;
   border: 1px solid var(--drishti-border);
@@ -570,7 +568,7 @@ body > div.fixed.inset-0 {
   font-size: .875rem;
   font-weight: 650;
 }
-.record-actions button:hover { border-color: currentColor; }
+.record-outcome .record-actions button:hover { border-color: currentColor; }
 .record-escalation { margin-inline-start: auto; }
 .record-escalation p { max-width: 34ch; }
 .record-escalation button { background: #991b1b; color: white; }
@@ -579,14 +577,14 @@ body > div.fixed.inset-0 {
   .record-escalation { margin-inline-start: 0; }
 }
 @media (max-width: 639px) {
-  .record-outcome .record-counts, .record-actions {
+  .record-outcome .record-actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 8px;
     gap: 6px;
     font-size: .8125rem;
   }
-  .record-actions button { padding-inline: 4px; gap: 4px; font-size: .8125rem; }
+  .record-outcome .record-actions button { padding-inline: 4px; gap: 4px; font-size: .8125rem; }
   .record-escalation { grid-column: 1 / -1; width: 100%; }
   .record-escalation button, .record-escalation p { width: 100%; max-width: none; }
   .record-outcome .portal-result-reveal > div > div:first-child { display: none; }

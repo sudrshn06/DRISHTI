@@ -339,9 +339,14 @@ test('responsive registers keep headers and both download actions attached to th
     assert.equal(ui.match(/<th role="columnheader"/g)?.length, 6);
     assert.equal(ui.match(/<td role="cell" data-label=/g)?.length, 6);
     assert.match(ui, /item.has_report &&/);
-    assert.match(ui, /downloadReportPdf\(item.inspection_id\)/);
-    assert.match(ui, /downloadReportDocx\(item.inspection_id\)/);
+    assert.match(ui, /<ReportDownloads inspectionId=\{item.inspection_id\}/);
   }
+  const buttons = await source('components/ReportDownloads.jsx');
+  assert.match(buttons, /download\('PDF', downloadReportPdf\)/);
+  assert.match(buttons, /download\('Word', downloadReportDocx\)/);
+  assert.equal(buttons.match(/disabled=\{!!busy\}/g)?.length, 2);
+  assert.match(buttons, /await request\(inspectionId\)/);
+  assert.match(buttons, /role="alert"/);
 });
 
 test('reports retain the finalized filter on reset and the rule library offers retry', async () => {
@@ -350,4 +355,18 @@ test('reports retain the finalized filter on reset and the rule library offers r
   const library = await source('pages/RuleLibrary.jsx');
   assert.match(library, /catch \(err\)/);
   assert.match(library, /onClick=\{fetchRules\}>Retry/);
+});
+
+
+test('declaration toggles show the observation and keep every status in expanded details', async () => {
+  const panel = await source('components/ocr/EvidenceInspectorPanel.jsx');
+  const toggle = panel.split('className="finding-toggle">')[1].split('</button>')[0];
+  assert.match(toggle, /req.name/);
+  assert.match(toggle, /match.recordedValue/);
+  assert.match(toggle, /ChevronDown/);
+  assert.doesNotMatch(toggle, /status|badge/i);
+  assert.match(panel, /finding-body[^>]*>\s*\{badge\}/);
+  const record = await source('pages/MultiViewInspection.jsx');
+  assert.doesNotMatch(record, /record-counts|statutory requirements checked/);
+  assert.match(record, /<ReportDownloads [^>]*inspectionId=\{session.inspection_id\}/);
 });

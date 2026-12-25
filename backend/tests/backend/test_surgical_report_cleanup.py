@@ -321,9 +321,10 @@ def test_dashboard_counts_roles_context_and_complaint_wording_are_explicit() -> 
     package_card = _source("frontend/src/components/inspection/PackageInformationCard.jsx")
     evidence_panel = _source("frontend/src/components/ocr/EvidenceInspectorPanel.jsx")
 
-    for category in ("Compliant", "Non-compliant", "Review", "Not applicable"):
-        assert category in inspection
-    assert "statutoryFindings.length" in inspection
+    assert "assessmentCounts" not in inspection
+    assert "statutory requirements checked" not in inspection
+    assert "<OfficerResultSummary" in inspection
+    assert "<FindingReview findings={statutoryFindings}" in inspection
     assert "regulatoryEscalationAvailable &&" in inspection
     assert "Nothing is submitted automatically." in inspection
     assert "<InspectionContextEditor" in inspection
@@ -345,3 +346,18 @@ def test_visual_actions_and_confidence_labels_are_not_misleading() -> None:
     assert "Controlled-Lighting Verification Required" in evidence_panel
     assert "if (visualRule.status === 'NEEDS_RECAPTURE') return 'Take Another Photograph'" in evidence_panel
     assert "Machine Confidence" in ocr_view
+
+
+def test_partial_dates_render_raw_evidence_in_both_formats_without_mutation():
+    snapshot = _snapshot()
+    for month, year, raw in [(None, None, "Date unclear"), ("", 2027, "Year only"),
+                             ("3", 2027, "March"), (4, 2027, "April")]:
+        snapshot.extracted_evidence.append(ExtractedEvidenceItem(
+            field="MONTH_YEAR", status="DETECTED", raw_value=raw,
+            normalized_value={"month": month, "year": year}, confidence=0.8, view_ids=["BACK"],
+        ))
+    original = snapshot.model_dump()
+    for text in (_pdf_text(generate_pdf_report(snapshot)), _docx_text(generate_docx_report(snapshot))):
+        for expected in ("Date unclear", "Year only", "03/2027", "04/2027"):
+            assert expected in text
+    assert snapshot.model_dump() == original

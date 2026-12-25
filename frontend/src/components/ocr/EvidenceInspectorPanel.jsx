@@ -431,6 +431,7 @@ export const EvidenceInspectorPanel = ({
       combinedValues = primaryRule.evidence_text;
     }
 
+    const recordedValue = combinedValues;
     if (!combinedValues) {
       if (req.field === 'COUNTRY_OF_ORIGIN') {
         combinedValues = resolvedStatus === 'NOT_APPLICABLE'
@@ -455,6 +456,7 @@ export const EvidenceInspectorPanel = ({
     return {
       rule: primaryRule,
       candidates: matches,
+      recordedValue,
       value: combinedValues,
       status: resolvedStatus,
       evidenceIds: evidenceIds
@@ -521,16 +523,15 @@ export const EvidenceInspectorPanel = ({
                   className="finding-toggle">
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold text-slate-900">{req.name}</span>
-                    <span className="mt-1 block truncate text-xs text-slate-600">{match.value}</span>
+                    <span className="mt-1 block truncate text-xs text-slate-600">{match.recordedValue || 'No recorded value'}</span>
                   </span>
-                  {status !== 'Needs Officer Review' && badge}
                   {isExpanded ? <ChevronUp aria-hidden size={16} /> : <ChevronDown aria-hidden size={16} />}
                 </button>
 
                 {/* Expanded Details Drawer */}
                 {isExpanded && (
                   <div className="portal-result-reveal finding-body px-4 pb-4 border-t border-slate-100 dark:border-slate-700 pt-3.5 space-y-4 text-xs">
-                    {status === 'Needs Officer Review' && badge}
+                    {badge}
                     <div>
                       <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Regulatory provision</h4>
                       <p className="text-slate-750 dark:text-slate-300 leading-relaxed">{req.desc}</p>

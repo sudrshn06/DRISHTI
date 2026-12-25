@@ -39,81 +39,46 @@ const RESULT_STYLES = {
 };
 
 const getOfficerResult = (session) => {
-  const findings = [
+  const statutory = [
     ...(session.rule_evaluations || []),
     ...(session.food_label_evaluations || []),
-    ...(session.visual_rule_evaluations || []),
   ];
-  const failCount = findings.filter((item) => item.status === 'FAIL').length;
-  const reviewCount = findings.filter((item) => (
-    item.status === 'REVIEW_REQUIRED'
-    || item.status === 'NEEDS_RECAPTURE'
-    || item.status === 'NOT_EVALUABLE'
-  )).length;
-  const passCount = findings.filter((item) => (
-    item.status === 'PASS' || item.status === 'OBSERVATION_CLEAR'
-  )).length;
-  const applicableCount = findings.filter((item) => item.status !== 'NOT_APPLICABLE').length;
-  const needsMorePhotos = session.capture_status !== 'COMPLETE_EVIDENCE_CAPTURE';
-  const needsContext = Boolean(session.active_clarification || session.required_context?.length);
-  const isFinalized = session.lifecycle_status === 'FINALIZED';
-
-  if (session.overall_disposition === 'VIOLATIONS_FOUND' || failCount > 0) {
+  const findings = [...statutory, ...(session.visual_rule_evaluations || [])];
+  const disposition = session.overall_disposition;
+  const finalized = session.lifecycle_status === 'FINALIZED';
+  if (disposition === 'VIOLATIONS_FOUND' || findings.some(item => item.status === 'FAIL')) {
     return {
       key: 'NON_COMPLIANT',
-      reason: `${failCount} applicable legal requirement${failCount === 1 ? '' : 's'} did not comply. Review each reason and its supporting photograph below.`,
+      reason: 'One or more mandatory requirements were not met. Review the findings below.',
     };
   }
 
-  if (isFinalized && reviewCount > 0) {
+  const needsPhotos = session.capture_status !== 'COMPLETE_EVIDENCE_CAPTURE';
+  const needsReview = needsPhotos || session.active_clarification || session.required_context?.length
+    || disposition === 'INCOMPLETE_INSPECTION' || disposition === 'REVIEW_REQUIRED'
+    || findings.some(item => !['PASS', 'OBSERVATION_CLEAR', 'NOT_APPLICABLE'].includes(item.status));
+
+  if (!needsReview && findings.length && findings.every(item => item.status === 'NOT_APPLICABLE')) {
+    return { key: 'NOT_APPLICABLE', reason: 'The assessed requirements do not apply to this package.' };
+  }
+
+  if (!needsReview && disposition === 'NO_VIOLATIONS_DETECTED_IN_EVALUATED_SCOPE'
+    && statutory.some(item => item.status === 'PASS')) {
+    return { key: 'COMPLIANT', reason: 'No violations were found in the applicable requirements assessed.' };
+  }
+
+  if (finalized) {
     return {
       key: 'FINALIZED_REVIEW',
-      reason: `${reviewCount} legal or presentation review item${reviewCount === 1 ? '' : 's'} remain documented in the finalized inspection record. They are not confirmed non-compliance findings.`,
-    };
-  }
-
-  if (isFinalized) {
-    return {
-      key: 'COMPLIANT',
-      reason: 'The officer finalized this inspection with no confirmed non-compliance finding in the evaluated scope.',
-    };
-  }
-
-  if (
-    session.overall_disposition === 'REVIEW_REQUIRED'
-    || (!isFinalized && session.overall_disposition === 'INCOMPLETE_INSPECTION')
-    || reviewCount > 0
-    || needsMorePhotos
-    || needsContext
-  ) {
-    return {
-      key: 'NEEDS_REVIEW',
-      reason: needsMorePhotos
-        ? 'More or clearer package photographs are required. Unreadable information has not been treated as legally absent.'
-        : `${reviewCount || 1} item${reviewCount === 1 ? '' : 's'} require officer confirmation before the assessment can be completed.`,
-    };
-  }
-
-  if (findings.length > 0 && applicableCount === 0) {
-    return {
-      key: 'NOT_APPLICABLE',
-      reason: 'The evaluated requirements do not apply to the confirmed package context.',
-    };
-  }
-
-  if (
-    session.overall_disposition === 'NO_VIOLATIONS_DETECTED_IN_EVALUATED_SCOPE'
-    || passCount > 0
-  ) {
-    return {
-      key: 'COMPLIANT',
-      reason: 'No non-compliance was found within the confirmed context and the package evidence that could be evaluated.',
+      reason: 'Uncertainties remain on record. They are not confirmed non-compliance findings.',
     };
   }
 
   return {
     key: 'NEEDS_REVIEW',
-    reason: 'Photograph the requested package sides to begin the legal assessment.',
+    reason: needsPhotos
+      ? 'Check the requested photographs. Unreadable information has not been treated as legally absent.'
+      : 'Some declarations require officer verification.',
   };
 };
 

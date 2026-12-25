@@ -19,6 +19,16 @@ from app.schemas.report import (
     InspectionReportSnapshot
 )
 
+def format_report_date(value: dict) -> str:
+    """Keep incomplete dates in the original declaration rather than guessing components."""
+    month = str(value.get("month") or "").strip()
+    year = str(value.get("year") or "").strip()
+    if not (month.isascii() and month.isdecimal() and len(month) <= 2 and year):
+        return "—"  # Both renderers fall back to the stored raw observation.
+    day = f"{value['day']}/" if value.get("day") else ""
+    return f"{value.get('type') or 'DATE'} {day}{month.zfill(2)}/{year}"
+
+
 def compute_overall_disposition(
     statutory_findings: List[DeclarationFindingItem],
     visual_findings: List[VisualComplianceFindingItem],
