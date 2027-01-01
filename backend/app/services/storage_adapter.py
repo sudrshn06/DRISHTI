@@ -86,7 +86,7 @@ class MinioStorageAdapter(StorageAdapter):
                     secure=self.secure
                 )
             except Exception as e:
-                logger.warning(f"Failed to initialize MinIO client: {e}")
+                logger.warning("Failed to initialize MinIO client")
                 self._client = None
         return self._client
 
@@ -99,7 +99,7 @@ class MinioStorageAdapter(StorageAdapter):
                         client.make_bucket(self.bucket_name)
                     self._initialized = True
                 except Exception as e:
-                    logger.warning(f"Failed to ensure MinIO bucket {self.bucket_name}: {e}")
+                    logger.warning("Failed to ensure MinIO bucket")
 
     def store(self, key: str, sha256_hash: str, data: bytes, media_type: str = "image/jpeg", width: Optional[int] = None, height: Optional[int] = None) -> bool:
         """
@@ -133,25 +133,26 @@ class MinioStorageAdapter(StorageAdapter):
             )
             return True
         except Exception as e:
-            logger.error(f"Error storing object {key} in MinIO: {e}")
+            logger.error("Error storing object")
             raise
 
-    def retrieve(self, key: str) -> Optional[bytes]:
-        """Retrieves raw image bytes by object key from MinIO or fallback session cache."""
+    def retrieve_durable(self, key: str) -> Optional[bytes]:
+        """Release checks must not substitute cached bytes for a missing object."""
         client = self._get_client()
-        if client:
+        if not client:
+            return None
+        try:
+            response = client.get_object(self.bucket_name, key)
             try:
-                response = client.get_object(self.bucket_name, key)
-                try:
-                    return response.read()
-                finally:
-                    response.close()
-                    response.release_conn()
-            except Exception as e:
-                logger.debug(f"Object {key} not found in MinIO: {e}")
+                return response.read()
+            finally:
+                response.close()
+                response.release_conn()
+        except Exception:
+            return None
 
-        # Fallback to local in-memory session store
-        return get_capture_image(key)
+    def retrieve(self, key: str) -> Optional[bytes]:
+        return self.retrieve_durable(key) or get_capture_image(key)
 
     def retrieve_by_hash(self, sha256_hash: str) -> Optional[bytes]:
         """
@@ -175,7 +176,7 @@ class MinioStorageAdapter(StorageAdapter):
                 if cap and cap.object_key:
                     return self.retrieve(cap.object_key)
         except Exception as e:
-            logger.debug(f"Error resolving hash {sha256_hash} via database: {e}")
+            logger.debug("Error resolving hash")
 
         return None
 
@@ -200,7 +201,7 @@ class MinioStorageAdapter(StorageAdapter):
                 client.remove_object(self.bucket_name, key)
                 return True
             except Exception as e:
-                logger.warning(f"Error removing object {key} from MinIO: {e}")
+                logger.warning("Error removing object")
                 return False
         return True
 
@@ -223,7 +224,7 @@ class MinioStorageAdapter(StorageAdapter):
                 remove_capture_image(obj.object_name)
                 deleted_count += 1
         except Exception as e:
-            logger.warning(f"Error cleaning inspection objects for prefix {prefix}: {e}")
+            logger.warning("Error cleaning inspection objects for prefix")
 
         return deleted_count
 

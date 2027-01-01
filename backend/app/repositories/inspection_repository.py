@@ -5,6 +5,7 @@ from typing import List, Optional, Dict, Any
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import select, desc, func, or_, cast, Text, exists
 
+from app.core.audit import commit_change
 from app.models.inspection import InspectionModel, CaptureModel, ReportSnapshotModel
 from app.models.user import UserModel
 from app.schemas.inspection import InspectionSession, CaptureRecord
@@ -198,22 +199,26 @@ class InspectionRepository:
             officer_declaration_overrides=[]
         )
         db.add(model)
-        db.commit()
+        db.flush()
+        commit_change(db, session.inspection_id, model.updated_at.isoformat())
         db.refresh(model)
+        session.created_by_user_id = owner_id
         session.revision = model.updated_at.isoformat()
         return model
 
     @staticmethod
-    def get_inspection(db: Session, inspection_id: str) -> Optional[InspectionModel]:
+    def get_inspection(db: Session, inspection_id: str, *, owner_id=None) -> Optional[InspectionModel]:
         """Retrieves an inspection model by ID with eager relationships."""
         stmt = select(InspectionModel).where(InspectionModel.inspection_id == inspection_id)
-        return db.scalars(stmt).first()
+        if owner_id is not None:
+            stmt = stmt.where(InspectionModel.created_by_user_id == owner_id)
+        return db.scalars(stmt.execution_options(populate_existing=True)).first()
 
     @staticmethod
     def list_inspections(db: Session, user_id: Optional[str] = None, skip: int = 0, limit: int = 50) -> List[InspectionModel]:
         """Lists inspection models ordered by creation time descending, optionally filtered by owner user_id."""
         stmt = select(InspectionModel)
-        if user_id:
+        if user_id is not None:
             stmt = stmt.where(InspectionModel.created_by_user_id == user_id)
         stmt = stmt.order_by(desc(InspectionModel.created_at)).offset(skip).limit(limit)
         return list(db.scalars(stmt).all())
@@ -235,7 +240,7 @@ class InspectionRepository:
             )
             .where(InspectionModel.inspection_id != exclude_inspection_id)
         )
-        if user_id:
+        if user_id is not None:
             stmt = stmt.where(InspectionModel.created_by_user_id == user_id)
         stmt = stmt.order_by(
             InspectionModel.created_at.desc(),
@@ -294,7 +299,7 @@ class InspectionRepository:
         # Base filter conditions
         conditions = []
 
-        if user_id:
+        if user_id is not None:
             conditions.append(InspectionModel.created_by_user_id == user_id)
 
         if search and search.strip():
@@ -413,8 +418,19 @@ class InspectionRepository:
         try:
             model = db.get(InspectionModel, session.inspection_id, with_for_update=True, populate_existing=True)
             if (not model or model.lifecycle_status == "FINALIZED"
-                    or (session.revision and session.revision != model.updated_at.isoformat())):
+                    or model.created_by_user_id != session.created_by_user_id
+                    or session.revision != model.updated_at.isoformat()):
                 raise HTTPException(409, "Inspection changed. Reload the inspection before continuing.")
+            if (session.lifecycle_status == "FINALIZED") != (snapshot is not None):
+                raise HTTPException(409, "Finalization requires an atomic report snapshot.")
+            if snapshot is not None:
+                from app.services.officer_review_service import package_information_review_is_current
+                stored_review = (PackageInformationReview.model_validate(model.package_information_review)
+                                 if model.package_information_review else None)
+                if (snapshot.metadata.inspection_id != model.inspection_id
+                        or not package_information_review_is_current(session)
+                        or stored_review != session.package_information_review):
+                    raise HTTPException(409, "Current officer approval is required.")
             if capture is not None:
                 db.add(capture)
             if snapshot is not None:
@@ -425,7 +441,7 @@ class InspectionRepository:
             stamp = model.updated_at
             model.updated_at = max(datetime.now(stamp.tzinfo), stamp + timedelta(microseconds=1))
             revision = model.updated_at.isoformat()
-            db.commit()
+            commit_change(db, session.inspection_id, revision)
         except Exception:
             db.rollback()
             raise
@@ -444,8 +460,10 @@ class InspectionRepository:
     def add_capture(db: Session, inspection_id: str, capture: CaptureRecord) -> CaptureModel:
         """Persists a new capture record attached to an inspection."""
         model = InspectionRepository._capture_record_to_model(inspection_id, capture)
-        db.add(model)
         try:
+            parent = InspectionRepository._lock_mutable_parent(db, inspection_id)
+            parent.updated_at = max(datetime.now(parent.updated_at.tzinfo), parent.updated_at + timedelta(microseconds=1))
+            db.add(model)
             db.commit()
             db.refresh(model)
         except Exception:
@@ -645,7 +663,7 @@ class InspectionRepository:
 
         latest_snapshot = None
         if model.lifecycle_status == "FINALIZED" and model.report_snapshots:
-            latest_snapshot = InspectionReportSnapshot.model_validate(model.report_snapshots[0].snapshot_payload)
+            latest_snapshot = InspectionRepository.read_snapshot(model.report_snapshots[0], model.inspection_id)
 
         return InspectionSession(
             revision=model.updated_at.isoformat() if model.updated_at else None,
@@ -673,6 +691,18 @@ class InspectionRepository:
             created_by_user_id=model.created_by_user_id,
             report_snapshot=latest_snapshot
         )
+
+    @staticmethod
+    def read_snapshot(row, inspection_id):
+        from pydantic import ValidationError
+        try:
+            snapshot = InspectionReportSnapshot.model_validate(row.snapshot_payload)
+        except ValidationError:
+            raise HTTPException(409, "Stored report is invalid. Administrator review is required.") from None
+        if (snapshot.metadata.inspection_id != inspection_id
+                or snapshot.metadata.report_id != row.report_id):
+            raise HTTPException(409, "Stored report identity does not match the inspection.")
+        return snapshot
 
     @staticmethod
     def serialize_report_snapshot_for_storage(snapshot: InspectionReportSnapshot) -> Dict[str, Any]:
@@ -707,10 +737,22 @@ class InspectionRepository:
         )
 
     @staticmethod
+    def _lock_mutable_parent(db, inspection_id):
+        parent = db.get(InspectionModel, inspection_id, with_for_update=True, populate_existing=True)
+        if not parent or parent.lifecycle_status == "FINALIZED":
+            raise HTTPException(409, "Inspection is missing or finalized.")
+        return parent
+
+    @staticmethod
     def save_report_snapshot(db: Session, snapshot: InspectionReportSnapshot) -> ReportSnapshotModel:
         model = InspectionRepository._report_model(snapshot)
-        db.add(model)
-        db.commit()
+        try:
+            InspectionRepository._lock_mutable_parent(db, model.inspection_id)
+            db.add(model)
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
         db.refresh(model)
         return model
 

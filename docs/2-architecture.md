@@ -41,7 +41,7 @@ For each submitted capture, the backend performs the implemented pipeline in thi
 5. Run PaddleOCR and retain text, confidence, and coordinates.
 6. Store the original object in MinIO.
 7. Extract normalized declaration candidates.
-8. When enabled, send the image to the configured Gemini contextual-vision provider.
+8. Only after deployment approval, enablement and budget checks, send a metadata-minimized derivative to Gemini.
 9. Validate provider JSON locally and reconcile grounded evidence.
 10. Aggregate candidates across captures.
 11. Evaluate applicability, evidence sufficiency, deterministic rules, and clarifications.
@@ -67,7 +67,7 @@ Primary source areas:
 frontend/src/
 ├── App.jsx                    # Authenticated shell and primary navigation
 ├── components/
-│   ├── auth/                  # Sign-in and registration portal
+│   ├── auth/                  # Sign-in and admin-only inspector enrollment
 │   ├── inspection/            # Capture, package information, workflow UI
 │   └── ocr/                   # Evidence image and OCR presentation
 ├── pages/
@@ -114,7 +114,7 @@ backend/app/
 | Area | Implemented routes |
 |---|---|
 | Health | `GET /api/health` |
-| Authentication | register, login, current user, Admin user management |
+| Authentication | Login, current user, administrator-only inspector enrollment and user management |
 | OCR diagnostic | `POST /api/ocr/analyze` |
 | Inspections | list, create, detail, context update, capture, workflow, clarifications |
 | Officer review | package-information review and declaration corrections |
@@ -136,9 +136,9 @@ Only single-frame JPEG and PNG files are accepted. Missing or generic MIME metad
 
 One authenticated scan at a time per process may decode, run OCR and finish capture processing. Busy requests receive 503 with a five-second retry hint. A result over `MAX_OCR_LINES` (default 512) or 65,536 text characters is rejected before further extraction, storage or provider use. No partial evidence is accepted. This ceiling bounds downstream work, not the time spent inside the OCR model.
 
-Sliding 60-second windows default to 10 scans per authenticated user across both routes, 20 sign-in attempts per client IP and five registrations per client IP. Configure `OCR_REQUESTS_PER_MINUTE`, `LOGIN_REQUESTS_PER_MINUTE` and `REGISTRATION_REQUESTS_PER_MINUTE`. An exhausted quota returns 429 with a 60-second retry hint. Windows are in memory and restart with each worker. Multiple workers or replicas require shared edge controls for a deployment-wide limit. Configure the ASGI server to trust forwarding headers only from known proxies.
+Sliding 60-second windows default to 10 scans per authenticated user across both routes, 20 sign-in attempts per client IP and five authorized enrollment attempts per client IP shared across POST /api/auth/register (inspector only) and POST /api/auth/users (administrator-selected role). Configure `OCR_REQUESTS_PER_MINUTE`, `LOGIN_REQUESTS_PER_MINUTE` and `REGISTRATION_REQUESTS_PER_MINUTE`. An exhausted quota returns 429 with a 60-second retry hint. Windows are in memory and restart with each worker. Multiple workers or replicas require shared edge controls for a deployment-wide limit. Configure the ASGI server to trust forwarding headers only from known proxies.
 
-Set `APP_ENV=production` in deployment. This mode disables SQL debugging and refuses empty, short or shipped example JWT signing keys. Use a private random signing key of at least 32 bytes. SQL bind parameters are hidden in all modes. Existing access tokens require subject and expiry claims.
+Set `APP_ENV=production` in deployment. This mode disables SQL debugging and refuses empty, short or shipped example JWT signing keys. Use a private random signing key of at least 32 bytes. SQL bind parameters are hidden in all modes. Bearer tokens require an issuer, audience, subject, token ID, session version, issue time and expiry. See [session lifecycle and recovery](8-session-lifecycle.md) before upgrading.
 
 The upload path validates accepted content, file size, image decoding, dimensions, and integrity. OpenCV produces quality observations used to reject unusable content or require review where image conditions undermine reliable extraction.
 
@@ -158,11 +158,13 @@ For new captures, each sufficiently large OCR quadrilateral is sampled in source
 
 ## 6. Contextual vision and structured output
 
-`GeminiPackageReader` uses the Google `generateContent` endpoint with the configured Gemini model. It sends actual image bytes with the correct MIME type, a controlled prompt, and a shallow Gemini-facing response schema. Returned JSON is then validated through the stricter local Pydantic models.
+`GeminiPackageReader` uses the Google `generateContent` endpoint with the configured Gemini model. It sends a newly encoded JPEG or PNG, the validated package side, a controlled prompt and a shallow Gemini-facing response schema. Inspection and capture identifiers, the original hash and officer identity stay local. Returned JSON is then validated through the stricter local Pydantic models.
 
 The provider may observe fields such as brand, product, quantity, price, responsible-party text, dates, consumer care, ingredients, allergens, FSSAI licence, nutrition, and veg/non-veg mark. An observation is not automatically authoritative.
 
 Provider statuses cover disabled configuration, missing credentials, timeout, quota, invalid response, and HTTP/provider failure. The key and base64 image data are never exposed through client output or diagnostic logs.
+
+The adapter decodes the immutable original using the same OpenCV color and orientation convention as OCR. Encoding the full-size raster from scratch omits source metadata and trailing data. JPEG re-encoding can change pixel values. This derivative is transient and never replaces evidence, OCR input or report images. Unsupported, transparent or oversized derivatives fall back to local processing. No request redirects are followed. Local audit evidence references use the original SHA-256 and server identifiers. Officer inspection responses omit the raw `ai_analysis` envelope while retaining supported observations and evidence. See [evidence privacy and release checks](7-evidence-privacy.md).
 
 Gemini must not:
 
@@ -251,3 +253,30 @@ The legal-help service retrieves from an approved PostgreSQL corpus using local 
 ## 14. Deployment
 
 Docker Compose runs PostgreSQL, MinIO, the FastAPI backend, and the frontend. Database migrations must be current before relying on a deployment. Live Gemini, PostgreSQL, and MinIO validation depends on their respective configured services; infrastructure failures must be distinguished from code-test failures.
+
+### Development and release boundaries
+
+Compose is for local development with synthetic records. It uses the runtime image stage, local service credentials, source mounts and reload. PostgreSQL, the MinIO API and its console publish to loopback only. The web and API ports default to loopback. Limit any LAN override to a trusted demo network and reset it afterwards. Grant UID 10001 write access to the dedicated PaddleX cache on Linux. Keep the application directory read-only in releases.
+
+Build from the backend context with `docker build -t drishti-api backend`. The default release stage runs as UID 10001 and sets production mode. Do not override the release flag. For a non-container deployment explicitly set `APP_ENV=production`. Run migrations using the release configuration before rollout. Do not mount the source tree or use reload. Drop capabilities, disable privilege escalation, restrict writable paths to temporary files and model caches, and set measured memory and CPU limits for the OCR workload.
+
+### Release acceptance checklist
+
+1. Keep the API behind an HTTPS ingress on a private network. Redirect HTTP at the edge before accepting credentials. Configure the browser with an HTTPS API URL. Set `CORS_ORIGINS` to exact HTTPS portal origins. Set `FORWARDED_ALLOW_IPS` to only the trusted ingress IPs or narrow CIDRs, and overwrite forwarded headers at ingress. The API rejects cleartext requests including probes. Use HTTPS health checks. Verify HTTP redirect, hostname, certificate chain and renewal, and test approved and unapproved preflights through the deployed edge. See [Uvicorn proxy settings](https://www.uvicorn.org/settings/).
+2. Use private PostgreSQL routing and a dedicated account. Set `DATABASE_URL` with `sslmode=verify-full`, an explicit server hostname and trusted root certificate via `sslrootcert` or `PGSSLROOTCERT`. Verify the negotiated transport and rejection of a mismatched certificate. See [PostgreSQL certificate validation](https://www.postgresql.org/docs/current/libpq-ssl.html).
+3. Pre-create the private MinIO bucket. Configure `MINIO_ENDPOINT`, `MINIO_BUCKET_NAME`, `MINIO_SECURE=true` and a dedicated non-root service identity. Grant only required bucket existence, location, list, policy inspection and capture read/write/delete operations. Startup accepts absent or deny-only bucket policies. Identity permissions, ACLs and network exposure still require operator verification. Confirm anonymous reads of a synthetic object are denied and retain redacted evidence. Keep storage and console off public ingress.
+4. Store distinct generated secrets in the deployment secret manager. Use at least 32 random bytes for signing and strong independent database and object-store secrets. Supply Gemini credentials only for approved processing. Use the interactive administrator setup or inject bootstrap values only into a one-off provisioning job. Inventory each secret by service, owner, version and rotation date without recording values. Test replacement credentials, switch consumers, revoke the old versions and verify denial. Plan reauthentication when replacing the signing key. Record deployment evidence and rotation outcomes separately from source control.
+
+### Authorization and state integrity
+
+The API scopes inspection lookup by the authenticated officer before loading captures or report data. Inspectors can access their own cases. Administrators have organization-wide access including historical rows without an owner. Related references, history and dashboard use the same two-role boundary. There is no department or supervisor partition. Separate deployments are required where that scope is inappropriate.
+
+Use the inspection response's opaque `revision` as the URL-encoded `expected_revision` query parameter for capture, context, clarification dismissal, correction, review and finalization requests. Production rejects omissions with HTTP 428. Development accepts older clients during migration. All writes through the inspection state service recheck the loaded revision and owner under a row lock. A conflict returns HTTP 409. Reload, reconcile changes and reconfirm as needed. Never replay an officer decision automatically. A pending photograph should remain queued until the server confirms it.
+
+Finalization commits the reviewed state and matching report together. A stored report must match its inspection ID and report ID. Missing or invalid frozen reports require administrator review. Downloading PDF and DOCX uses a transient copy. A regulatory ZIP requires a frozen deterministic failure, a complete one-to-one capture inventory, durable originals with matching hashes, and successful PDF and DOCX generation. A missing original or failed rendering blocks release with HTTP 503. An integrity conflict returns HTTP 409. The manifest records original counts and the paths and SHA-256 digests of the originals and both reports. Preserve the frozen state and investigate missing evidence through the approved restore procedure. A hash list is not a digital signature. Manual portal handoff remains separate.
+
+Before a shared deployment, verify the runtime database identity separately from the migration owner. Deny runtime schema ownership, DDL, direct client access, and update/delete privileges on capture and report rows. Permit only required table operations, including insertion of new evidence and snapshots, and verify grants with the deployed identities. Check row-level policies and object retention independently. Application-level locking and role tests cannot establish production database grants, storage immutability or jurisdictional authorization.
+
+The optional [PostgreSQL runtime group template](9-runtime-grants.sql) targets a fresh migrated database and the public schema. Have the database owner review the script before using psql. It creates a non-login group only. Assign it to a separate restricted service login, verify effective grants including inherited privileges, and keep migration, recovery and maintenance credentials outside the API. The development Compose stack uses a single identity and does not apply this template. PostgreSQL row-level security is not enabled by these migrations. Allow database connections only over private verified transport from approved backend and operator services. Do not expose tables directly to browsers or managed data clients.
+
+All enrollment and bootstrap writers must use the same transaction advisory lock. Drain old workers before upgrading. The lock coordinates participating writers only. The database identity still needs INSERT for account creation, captures and report snapshots. Restrict its use to the API and audit privileged database access independently. The group has no grant to update or delete original photographs or snapshots, change inspection ownership or reset passwords.

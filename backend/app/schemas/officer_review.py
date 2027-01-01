@@ -51,11 +51,12 @@ class OfficerDeclarationOverride(BaseModel):
 
 
 class DeclarationCorrectionRequest(BaseModel):
+    model_config = {"extra": "forbid"}
     candidate_index: int = Field(..., ge=0)
-    field: str
+    field: str = Field(max_length=128)
     confirmed_value: str = Field(..., min_length=1, max_length=4000)
     reason: str = Field(..., min_length=3, max_length=1000)
-    supporting_capture_id: str
+    supporting_capture_id: str = Field(max_length=128)
     declaration_role: Optional[Literal[
         "MANUFACTURER", "PACKER", "IMPORTER", "MARKETER", "UNKNOWN"
     ]] = None

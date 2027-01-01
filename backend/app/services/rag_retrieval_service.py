@@ -2,7 +2,7 @@ import math
 from datetime import date
 from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
-from app.models.rag import RegulatoryKnowledgeChunkModel
+from app.services.rag_ingestion_service import verified_chunks
 
 def tokenize(text: str) -> List[str]:
     text_lower = text.lower()
@@ -22,10 +22,8 @@ def retrieve_regulatory_chunks(
     Uses pure-Python TF-IDF vector matching.
     """
     # Fetch chunks filtered by domain and reference_date
-    chunks = db.query(RegulatoryKnowledgeChunkModel).filter(
-        RegulatoryKnowledgeChunkModel.regulatory_domain == domain,
-        RegulatoryKnowledgeChunkModel.effective_from <= reference_date
-    ).all()
+    chunks = [row for row in verified_chunks(db)
+              if row.regulatory_domain == domain and row.effective_from <= reference_date]
     
     if not chunks:
         return []

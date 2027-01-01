@@ -4,9 +4,10 @@ DRISHTI Backend — FastAPI Application Entry Point
 Evidence-first packaged commodity inspection and regulatory decision-support platform.
 """
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.core.audit import audit_request
 from app.core.config import settings
 from app.core.request_limits import RequestLimits
 from app.api.routes import health
@@ -18,10 +19,21 @@ app = FastAPI(
         "decision-support platform."
     ),
     version="0.1.0",
-    docs_url="/api/docs",
-    redoc_url="/api/redoc",
-    openapi_url="/api/openapi.json",
+    docs_url=None if settings.production else "/api/docs",
+    redoc_url=None if settings.production else "/api/redoc",
+    openapi_url=None if settings.production else "/api/openapi.json",
 )
+
+app.middleware("http")(audit_request)
+
+
+@app.middleware("http")
+async def protect_authenticated_data(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/auth/") or "authorization" in request.headers:
+        response.headers.setdefault("Cache-Control", "private, no-store")
+    return response
+
 
 app.add_middleware(RequestLimits)
 # CORS — explicit development origins; keep credentialed requests origin-bound
@@ -29,15 +41,39 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["Content-Disposition", "Retry-After"],
+    allow_methods=["GET", "POST", "PATCH", "PUT", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+    expose_headers=["Content-Disposition", "Retry-After", "X-Request-ID"],
 )
+
+if settings.production:
+    from app.core.deployment import HTTPSOnly
+
+    app.add_middleware(HTTPSOnly)
+
+
+@app.middleware("http")
+async def browser_security(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    if settings.production:
+        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        if request.url.scheme == "https":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    return response
+
 
 @app.on_event("startup")
 def startup_event():
     from app.db.session import SessionLocal
     from app.services.rag_ingestion_service import seed_approved_corpus
+    if settings.production:
+        from app.core.deployment import verify_private_bucket
+        from app.services.storage_adapter import default_storage_adapter
+
+        verify_private_bucket(default_storage_adapter)
     db = SessionLocal()
     try:
         seed_approved_corpus(db)
@@ -45,7 +81,6 @@ def startup_event():
         db.close()
 
 from fastapi.exceptions import RequestValidationError
-from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -81,8 +116,6 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    import traceback
-    traceback.print_exc()
     return JSONResponse(
         status_code=500,
         content={

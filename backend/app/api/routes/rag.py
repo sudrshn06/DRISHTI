@@ -6,9 +6,8 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.api.deps import get_current_user, require_admin
 from app.models.user import UserModel
-from app.models.rag import RegulatoryKnowledgeChunkModel
 from app.services.rag_retrieval_service import generate_grounded_explanation
-from app.services.rag_ingestion_service import seed_approved_corpus
+from app.services.rag_ingestion_service import CORPUS_VERSION, seed_approved_corpus, verified_chunks
 from pydantic import BaseModel
 
 router = APIRouter()
@@ -73,11 +72,7 @@ def get_rule_library(
     """
     ref_date = reference_date or date.today()
     
-    query_builder = db.query(RegulatoryKnowledgeChunkModel)
-    if domain:
-        query_builder = query_builder.filter(RegulatoryKnowledgeChunkModel.regulatory_domain == domain)
-        
-    chunks = query_builder.all()
+    chunks = [row for row in verified_chunks(db) if not domain or row.regulatory_domain == domain]
     
     # Filter by search string if present
     if search:
@@ -116,4 +111,4 @@ def reindex_corpus(
     Admin-only endpoint to reindex/reseed the approved official regulatory corpus.
     """
     seeded_count = seed_approved_corpus(db)
-    return {"status": "SUCCESS", "seeded_count": seeded_count}
+    return {"status": "SUCCESS", "seeded_count": seeded_count, "corpus_version": CORPUS_VERSION}

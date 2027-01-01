@@ -16,7 +16,8 @@ from app.schemas.inspection import (
 from app.schemas.ocr import EvidenceItem
 from collections import defaultdict
 from app.services.image_validator import validate_and_decode_image, upload_limit
-from app.core.rate_limit import check_ocr_rate_limit, check_ocr_workload
+from app.core.config import settings
+from app.core.rate_limit import check_ocr_rate_limit, check_ocr_workload, limit_history, limit_export
 from starlette.concurrency import run_in_threadpool
 from app.services.ocr_engine import analyze_image
 from app.services.candidate_extractor import extract_candidates
@@ -55,7 +56,11 @@ from app.services.reproducibility_service import (
     default_capture_processing_provenance,
 )
 
-router = APIRouter()
+async def _private_response(response: Response):
+    response.headers["Cache-Control"] = "private, no-store"
+
+
+router = APIRouter(dependencies=[Depends(_private_response)])
 
 # Active in-memory session cache synchronized with PostgreSQL
 _inspections: Dict[str, InspectionSession] = {}
@@ -83,12 +88,12 @@ _capture_plans: Dict[str, CapturePlan] = {
     _default_plan.capture_plan_id: _default_plan
 }
 
-def _get_or_load_session(inspection_id: str, db: Optional[Session] = None) -> InspectionSession:
-    if db is None and inspection_id in _inspections:
+def _get_or_load_session(inspection_id: str, db: Optional[Session] = None, *, owner_id=None) -> InspectionSession:
+    if db is None and owner_id is None and inspection_id in _inspections:
         return _inspections[inspection_id].model_copy(deep=True)
     
     if db:
-        model = InspectionRepository.get_inspection(db, inspection_id)
+        model = InspectionRepository.get_inspection(db, inspection_id, owner_id=owner_id)
         if model:
             session = InspectionRepository.inspection_model_to_domain(model)
             refresh_detected_package_context(session)
@@ -109,6 +114,7 @@ def _get_or_load_session(inspection_id: str, db: Optional[Session] = None) -> In
 def _retrieve_capture_bytes(
     inspection_id: str,
     capture: CaptureRecord,
+    *, durable_only=False,
 ) -> Optional[bytes]:
     """Resolve current and legacy server-side keys without exposing storage access."""
     candidate_keys = [
@@ -123,13 +129,14 @@ def _retrieve_capture_bytes(
             continue
         tried.add(key)
         try:
-            image_bytes = default_storage_adapter.retrieve(key)
+            image_bytes = (default_storage_adapter.retrieve_durable(key) if durable_only
+                           else default_storage_adapter.retrieve(key))
         except Exception:
             image_bytes = None
         if image_bytes:
             return image_bytes
 
-    if capture.image_sha256:
+    if not durable_only and capture.image_sha256:
         try:
             return default_storage_adapter.retrieve_by_hash(capture.image_sha256)
         except Exception:
@@ -178,11 +185,11 @@ def _hydrate_report_evidence_assets(report_snapshot: InspectionReportSnapshot, i
 from app.models.user import UserModel
 from app.api.deps import get_authorized_inspection, get_current_user_optional, get_current_user
 
-@router.get("", response_model=PaginatedInspectionHistory)
+@router.get("", response_model=PaginatedInspectionHistory, dependencies=[Depends(limit_history)])
 async def list_inspections(
     page: int = Query(1, ge=1, description="1-indexed page number"),
     page_size: int = Query(10, ge=1, le=100, description="Number of items per page"),
-    search: Optional[str] = Query(None, description="Search term for inspection ID or product category"),
+    search: Optional[str] = Query(None, max_length=256, description="Search term for inspection ID or product category"),
     lifecycle_status: Optional[str] = Query(None, description="Lifecycle status filter"),
     disposition: Optional[str] = Query(None, description="Overall report disposition filter"),
     date_from: Optional[str] = Query(None, description="Creation date from (YYYY-MM-DD or ISO 8601)"),
@@ -266,7 +273,11 @@ async def list_inspections(
         page_size=page_size
     )
 
-@router.post("", response_model=InspectionSession)
+# Keep full provider audit records in persistence, outside officer API responses.
+_SESSION_EXCLUDE = {"captures": {"__all__": {"ai_analysis"}}}
+
+
+@router.post("", response_model=InspectionSession, response_model_exclude=_SESSION_EXCLUDE)
 async def create_inspection(
     reference_date: str = Form(...),
     product_category: str = Form(...),
@@ -318,7 +329,7 @@ async def create_inspection(
     _inspections[inspection_id] = session.model_copy(deep=True)
     return session
 
-@router.get("/{inspection_id}", response_model=InspectionSession)
+@router.get("/{inspection_id}", response_model=InspectionSession, response_model_exclude=_SESSION_EXCLUDE)
 async def get_inspection(
     session: InspectionSession = Depends(get_authorized_inspection)
 ):
@@ -408,13 +419,15 @@ def _current_edit(
     session: InspectionSession = Depends(get_authorized_inspection),
     expected_revision: Optional[str] = None,
 ) -> InspectionSession:
-    # Older clients omit this. The repository still checks the revision under lock.
+    # During local client migration only, accept omitted revisions. The DB lock still checks them.
+    if settings.production and not expected_revision:
+        raise HTTPException(428, "Reload the current inspection before editing.")
     if expected_revision is not None and session.revision != expected_revision:
         raise HTTPException(409, "Inspection changed. Reload the inspection before continuing.")
     return session
 
 
-@router.post("/{inspection_id}/package-information/review", response_model=InspectionSession)
+@router.post("/{inspection_id}/package-information/review", response_model=InspectionSession, response_model_exclude=_SESSION_EXCLUDE)
 async def confirm_inspection_package_information(
     session: InspectionSession = Depends(_current_edit),
     current_user: UserModel = Depends(get_current_user),
@@ -442,7 +455,7 @@ async def confirm_inspection_package_information(
     return session
 
 
-@router.post("/{inspection_id}/declaration-corrections", response_model=InspectionSession)
+@router.post("/{inspection_id}/declaration-corrections", response_model=InspectionSession, response_model_exclude=_SESSION_EXCLUDE)
 async def correct_inspection_declaration(
     request: DeclarationCorrectionRequest,
     session: InspectionSession = Depends(_current_edit),
@@ -491,7 +504,7 @@ async def get_inspection_workflow(
     """
     return WorkflowService.compute_workflow_summary(session)
 
-@router.post("/{inspection_id}/finalize", response_model=InspectionSession)
+@router.post("/{inspection_id}/finalize", response_model=InspectionSession, response_model_exclude=_SESSION_EXCLUDE)
 async def finalize_inspection(
     inspection_id: str,
     session: InspectionSession = Depends(_current_edit),
@@ -512,7 +525,7 @@ async def finalize_inspection(
     _inspections[inspection_id] = finalized_session.model_copy(deep=True)
     return finalized_session
 
-@router.post("/{inspection_id}/captures", response_model=InspectionSession)
+@router.post("/{inspection_id}/captures", response_model=InspectionSession, response_model_exclude=_SESSION_EXCLUDE)
 async def upload_capture(
     inspection_id: str,
     view_id: str = Form(...),
@@ -1007,7 +1020,7 @@ def _update_session_compliance(session: InspectionSession):
             if session.package_information_review and not package_information_review_is_current(session):
                 invalidate_package_information_review(session)
 
-@router.post("/{inspection_id}/clarifications/dismiss", response_model=InspectionSession)
+@router.post("/{inspection_id}/clarifications/dismiss", response_model=InspectionSession, response_model_exclude=_SESSION_EXCLUDE)
 async def dismiss_clarification(
     inspection_id: str,
     question_id: str = Form(...),
@@ -1047,8 +1060,8 @@ class UpdateContextRequest(BaseModel):
     alcohol_context: Optional[str] = None
     dismiss_question_id: Optional[str] = None
 
-@router.put("/{inspection_id}/context", response_model=InspectionSession)
-@router.patch("/{inspection_id}/context", response_model=InspectionSession)
+@router.put("/{inspection_id}/context", response_model=InspectionSession, response_model_exclude=_SESSION_EXCLUDE)
+@router.patch("/{inspection_id}/context", response_model=InspectionSession, response_model_exclude=_SESSION_EXCLUDE)
 async def update_inspection_context(
     inspection_id: str,
     request: UpdateContextRequest,
@@ -1101,7 +1114,7 @@ async def update_inspection_context(
         
     return session
 
-@router.get("/plans/active", response_model=CapturePlan)
+@router.get("/plans/active", response_model=CapturePlan, dependencies=[Depends(get_current_user)])
 async def get_active_plan():
     """Helper for the frontend to know the active prototype plan"""
     return _default_plan
@@ -1138,9 +1151,7 @@ def _resolve_report_snapshot(
                 status_code=409,
                 detail="The finalized immutable report could not be located. Administrator review is required.",
             )
-        session.report_snapshot = InspectionReportSnapshot.model_validate(
-            db_report.snapshot_payload,
-        )
+        session.report_snapshot = InspectionRepository.read_snapshot(db_report, session.inspection_id)
         return session.report_snapshot
 
     report_snapshot = generate_inspection_report(session, plan)
@@ -1175,7 +1186,7 @@ async def get_inspection_report(
     plan = _capture_plans.get(session.capture_plan_id, _default_plan)
     return _resolve_report_snapshot(session, plan, db)
 
-@router.get("/{inspection_id}/report.pdf")
+@router.get("/{inspection_id}/report.pdf", dependencies=[Depends(limit_export)])
 async def download_inspection_report_pdf(
     inspection_id: str,
     session: InspectionSession = Depends(get_authorized_inspection),
@@ -1189,20 +1200,21 @@ async def download_inspection_report_pdf(
     _resolve_report_snapshot(session, plan, db)
         
     # Transiently hydrate evidence image assets from MinIO with SHA-256 verification
-    _hydrate_report_evidence_assets(session.report_snapshot, inspection_id)
-        
-    pdf_bytes = generate_pdf_report(session.report_snapshot)
+    render_copy = session.report_snapshot.model_copy(deep=True)
+    await run_in_threadpool(_hydrate_report_evidence_assets, render_copy, inspection_id)
+    pdf_bytes = await run_in_threadpool(generate_pdf_report, render_copy)
     filename = f"DRISHTI_Inspection_Report_{session.report_snapshot.metadata.report_id}.pdf"
     
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={
+            "Cache-Control": "private, no-store",
             "Content-Disposition": f'attachment; filename="{filename}"'
         }
     )
 
-@router.get("/{inspection_id}/report.docx")
+@router.get("/{inspection_id}/report.docx", dependencies=[Depends(limit_export)])
 async def download_inspection_report_docx(
     inspection_id: str,
     session: InspectionSession = Depends(get_authorized_inspection),
@@ -1216,20 +1228,66 @@ async def download_inspection_report_docx(
     _resolve_report_snapshot(session, plan, db)
         
     # Transiently hydrate evidence image assets from MinIO with SHA-256 verification
-    _hydrate_report_evidence_assets(session.report_snapshot, inspection_id)
-        
-    docx_bytes = generate_docx_report(session.report_snapshot)
+    render_copy = session.report_snapshot.model_copy(deep=True)
+    await run_in_threadpool(_hydrate_report_evidence_assets, render_copy, inspection_id)
+    docx_bytes = await run_in_threadpool(generate_docx_report, render_copy)
     filename = f"DRISHTI_Inspection_Report_{session.report_snapshot.metadata.report_id}.docx"
     
     return Response(
         content=docx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={
+            "Cache-Control": "private, no-store",
             "Content-Disposition": f'attachment; filename="{filename}"'
         }
     )
 
-@router.post("/{inspection_id}/evidence_package")
+def _verified_package_files(session, report):
+    """Release one complete set of durable originals and render from those same bytes."""
+    import re
+
+    captures = {item.capture_id: item for item in session.captures}
+    assets = report.evidence_assets
+    if (not captures or len(assets) != len(captures) or len(session.captures) != len(captures)
+            or {asset.capture_id for asset in assets} != captures.keys()
+            or report.metadata.inspection_id != session.inspection_id):
+        raise HTTPException(409, "The frozen evidence inventory is incomplete. Administrator review is required.")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", session.inspection_id):
+        raise HTTPException(409, "Invalid inspection reference.")
+    files = {}
+    for asset in assets:
+        capture = captures[asset.capture_id]
+        if (asset.view_id != capture.view_id or asset.image_sha256 != capture.image_sha256
+                or not all(re.fullmatch(r"[A-Za-z0-9_-]+", part) for part in (asset.view_id, asset.capture_id))):
+            raise HTTPException(409, "Evidence references do not match the frozen inspection.")
+        raw = _retrieve_capture_bytes(session.inspection_id, capture, durable_only=True)
+        if not raw:
+            raise HTTPException(503, "Original evidence is unavailable. No package was released.")
+        if hashlib.sha256(raw).hexdigest() != asset.image_sha256:
+            raise HTTPException(409, "Evidence integrity check failed. No package was released.")
+        asset.image_b64 = base64.b64encode(raw).decode("ascii")
+        ext = ".png" if raw.startswith(b"\x89PNG") else ".jpg"
+        asset.media_type = "image/png" if ext == ".png" else "image/jpeg"
+        name = f"evidence/{asset.view_id}_{asset.capture_id}{ext}"
+        if name in files:
+            raise HTTPException(409, "Evidence filenames are not unique.")
+        files[name] = raw
+    try:
+        pdf = generate_pdf_report(report)
+        docx = generate_docx_report(report)
+        if not pdf.startswith(b"%PDF-") or not pdf.rstrip().endswith(b"%%EOF"):
+            raise ValueError
+        with zipfile.ZipFile(io.BytesIO(docx)) as document:
+            if "word/document.xml" not in document.namelist() or document.testzip():
+                raise ValueError
+    except Exception:
+        raise HTTPException(503, "Required reports could not be prepared. No package was released.") from None
+    files[f"DRISHTI_Inspection_Report_{session.inspection_id}.pdf"] = pdf
+    files[f"DRISHTI_Inspection_Report_{session.inspection_id}.docx"] = docx
+    return files
+
+
+@router.post("/{inspection_id}/evidence_package", dependencies=[Depends(limit_export)])
 async def export_evidence_package(
     inspection_id: str,
     req: CaseExportRequest,
@@ -1259,7 +1317,7 @@ async def export_evidence_package(
     # Hydration is export-only. Never mutate the frozen snapshot attached to the
     # finalized inspection while assembling downloadable artifacts.
     export_report = session.report_snapshot.model_copy(deep=True)
-    _hydrate_report_evidence_assets(export_report, inspection_id)
+    files = await run_in_threadpool(_verified_package_files, session, export_report)
 
     # 1. Generate Case Details Text
     details_lines = [
@@ -1307,10 +1365,17 @@ async def export_evidence_package(
     details_text = "\n".join(details_lines)
     manifest = build_evidence_manifest(
         session,
-        session.report_snapshot,
+        export_report,
         officer_notes=req.officer_notes,
         complaint_draft=req.complaint_draft,
     )
+
+    manifest["completeness"] = {
+        "complete": True, "expected_originals": len(session.captures),
+        "verified_originals": len(export_report.evidence_assets),
+        "artifacts": [{"path": name, "sha256": hashlib.sha256(data).hexdigest()}
+                      for name, data in sorted(files.items())],
+    }
 
     # 2. Compile Zip in Memory
     zip_buffer = io.BytesIO()
@@ -1344,40 +1409,8 @@ async def export_evidence_package(
                 ),
             )
 
-        # Write PDF report
-        try:
-            pdf_bytes = generate_pdf_report(export_report)
-            zip_file.writestr(f"DRISHTI_Inspection_Report_{inspection_id}.pdf", pdf_bytes)
-        except Exception as e:
-            zip_file.writestr("report_generation_error.txt", f"Failed to include PDF report: {str(e)}")
-
-        # Write DOCX report
-        try:
-            docx_bytes = generate_docx_report(export_report)
-            zip_file.writestr(f"DRISHTI_Inspection_Report_{inspection_id}.docx", docx_bytes)
-        except Exception:
-            pass
-
-        # Write original captured images
-        for asset in export_report.evidence_assets:
-            capture = next(
-                (
-                    item
-                    for item in session.captures
-                    if item.capture_id == asset.capture_id
-                ),
-                CaptureRecord(
-                    capture_id=asset.capture_id,
-                    view_id=asset.view_id,
-                    image_sha256=asset.image_sha256,
-                    media_type=asset.media_type,
-                ),
-            )
-            img_bytes = _retrieve_capture_bytes(inspection_id, capture)
-
-            if img_bytes and hashlib.sha256(img_bytes).hexdigest() == asset.image_sha256:
-                ext = ".png" if asset.media_type == "image/png" else ".jpg"
-                zip_file.writestr(f"evidence/{asset.view_id}_{asset.capture_id}{ext}", img_bytes)
+        for name, data in sorted(files.items()):
+            zip_file.writestr(name, data)
 
     zip_bytes = zip_buffer.getvalue()
     filename = f"DRISHTI_Evidence_Package_{inspection_id}.zip"
@@ -1386,6 +1419,7 @@ async def export_evidence_package(
         content=zip_bytes,
         media_type="application/zip",
         headers={
+            "Cache-Control": "private, no-store",
             "Content-Disposition": f'attachment; filename="{filename}"'
         }
     )

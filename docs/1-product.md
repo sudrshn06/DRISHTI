@@ -37,6 +37,8 @@ The implemented roles are:
 | `INSPECTOR` | Create and manage owned inspections, capture evidence, review package information, correct visible declarations, assess findings, finalize, and obtain reports. |
 | `ADMIN` | Administrative user management and broader authorized access, including legal-corpus reindex operations. |
 
+Only active administrators may enroll officers after verifying their authorization. Sign-in is for existing accounts. The installation operator creates the first administrator as described in the README.
+
 The application does not currently implement separate Supervisor or Rule Administrator roles or their formerly planned screens.
 
 Authentication uses bearer JWTs and Argon2id password hashing. Inspection APIs enforce authenticated access and ownership/administrative authorization.
@@ -58,7 +60,7 @@ Authentication uses bearer JWTs and Argon2id password hashing. Inspection APIs e
 ### Observation and reconciliation
 
 - Extract OCR text, confidence, and coordinates using PaddleOCR.
-- Request contextual package observations from the configured Gemini model when enabled.
+- Request contextual observations only when the deployment has authorized external processing, enabled Gemini and assigned a request budget. Otherwise continue local inspection without a prompt.
 - Validate Gemini structured output through strict local Pydantic models.
 - Retain provider provenance and conflicts in the audit trail.
 - Promote only supported, grounded candidates under the reconciliation policy.

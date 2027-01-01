@@ -12,7 +12,7 @@ import {
   CheckSquare, ArrowLeft, WifiOff
 } from 'lucide-react';
 import {
-  startInspection, uploadCapture, getActivePlan, updateInspectionContext,
+  currentToken, startInspection, uploadCapture, getActivePlan, updateInspectionContext,
   finalizeInspection, getInspection,
   getCaptureImage, confirmPackageInformation, correctDeclaration,
 } from '../services/api';
@@ -86,6 +86,7 @@ const getOfficerError = (err, fallback) => {
 };
 
 const MultiViewInspection = ({
+  officerId,
   initialInspectionId = null,
   onBackToHistory = null,
   onPrepareCase = null,
@@ -164,9 +165,9 @@ const MultiViewInspection = ({
     }
   };
 
-  const restorePendingUploads = async (inspectionId) => {
+  const restorePendingUploads = async (inspectionId, owner) => {
     try {
-      const records = await listPendingCaptures(inspectionId);
+      const records = await listPendingCaptures(inspectionId, owner);
       const restored = {};
       const restoredImageUrls = {};
       records.forEach((record) => {
@@ -189,7 +190,7 @@ const MultiViewInspection = ({
   };
 
   const queuePendingUpload = async (inspectionId, viewId, file, localUrl) => {
-    const alreadyPersisted = pendingUploads[viewId]?.persisted === true;
+    const alreadyPersisted = pendingUploads[viewId]?.persisted === true && pendingUploads[viewId].file === file;
     setPendingUploads((current) => ({
       ...current,
       [viewId]: { file, localUrl, persisted: alreadyPersisted },
@@ -197,7 +198,7 @@ const MultiViewInspection = ({
     if (alreadyPersisted) return true;
 
     try {
-      await savePendingCapture(inspectionId, viewId, file);
+      await savePendingCapture(inspectionId, viewId, file, officerId);
       setPendingUploads((current) => ({
         ...current,
         [viewId]: { file, localUrl, persisted: true },
@@ -212,7 +213,7 @@ const MultiViewInspection = ({
 
   useEffect(() => {
     // Fetch the active prototype plan on mount
-    getActivePlan().then(setActivePlan).catch(console.error);
+    getActivePlan().then(setActivePlan).catch(() => setError('Could not load capture requirements. Check your connection.'));
   }, []);
 
   useEffect(() => () => {
@@ -251,7 +252,7 @@ const MultiViewInspection = ({
           setSession(data);
           setLastSavedAt(new Date());
           data.captures?.forEach((capture) => loadStoredCaptureImage(data.inspection_id, capture));
-          restorePendingUploads(data.inspection_id);
+          restorePendingUploads(data.inspection_id, officerId);
         })
         .catch((err) => {
           setError(getOfficerError(err, 'Could not load this inspection. Check the connection and try again.'));
@@ -263,7 +264,7 @@ const MultiViewInspection = ({
       setSession(null);
       setPendingUploads({});
     }
-  }, [initialInspectionId]);
+  }, [initialInspectionId, officerId]);
 
   const handleStart = async (e) => {
     e.preventDefault();
@@ -289,6 +290,7 @@ const MultiViewInspection = ({
     }
     const localUrl = rememberImageUrl(`pending-${viewId}`, viewId, file);
     setGuidance('');
+    const uploadSession = currentToken();
     const persisted = await queuePendingUpload(
       session.inspection_id,
       viewId,
@@ -296,6 +298,7 @@ const MultiViewInspection = ({
       localUrl,
     );
 
+    if (!uploadSession || uploadSession !== currentToken()) return;
     if (!navigator.onLine) {
       setError(persisted
         ? 'No connection. The photograph is waiting safely on this device. Reconnect and tap “Retry photograph.”'
@@ -327,7 +330,7 @@ const MultiViewInspection = ({
         return next;
       });
       try {
-        await removePendingCapture(session.inspection_id, viewId);
+        await removePendingCapture(session.inspection_id, viewId, officerId);
       } catch {
         setPendingStorageWarning('The photograph is saved to the inspection, but its temporary device copy could not be cleared.');
       }

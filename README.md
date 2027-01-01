@@ -189,7 +189,7 @@ All items below are implemented, as documented by the project.
 
 ---
 
-## 🚀 Quick Start (3 Steps)
+## 🚀 Quick Start (4 Steps)
 
 **Prerequisites**
 
@@ -204,13 +204,33 @@ git clone https://github.com/sudrshn06/DRISHTI.git
 cd DRISHTI
 ```
 
-**Step 2 · Configure your environment locally** (see `backend/` for the settings it expects)
+**Step 2 · Configure your environment locally**
+
+For a new installation, copy `.env.example` to `.env`. Supply a unique `MINIO_ROOT_USER` and separate random values for `POSTGRES_PASSWORD`, `MINIO_ROOT_PASSWORD` and `JWT_SECRET_KEY`. Use 32 random bytes encoded as hex for each so the database URL remains valid. For existing volumes retain the matching credentials until a coordinated rotation. Never overwrite an existing private configuration.
+
+Development services bind to loopback by default. For a restricted LAN demo set `DEV_BIND_ADDRESS` to the laptop’s specific LAN IPv4 address and include the exact frontend origin in the JSON array `CORS_ORIGINS`. Use that LAN address on both devices. Database and storage ports stay on loopback. See [deployment safeguards](docs/2-architecture.md#14-deployment) before deploying.
 
 **Step 3 · Launch**
 
 ```bash
 docker compose up -d --build
 ```
+
+Before upgrading an existing installation, follow the [session migration and recovery checklist](docs/8-session-lifecycle.md). Earlier tokens require a fresh sign-in.
+
+**Step 4 · Enroll officers**
+
+Existing administrators can sign in directly. On a fresh installation, after database migrations, a trusted operator creates the first administrator once.
+
+```bash
+docker compose exec backend python -m app.bootstrap_admin
+```
+
+Follow the prompts and use a unique password. For an installation with existing inspectors and no administrator, verify the roster and append `--existing-inspectors`. This creates a separate account. An existing administrator, even if inactive, blocks bootstrap. Use your authorized account recovery process in that case.
+
+For unattended provisioning only, `--from-env` reads `ADMIN_BOOTSTRAP_USERNAME`, `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD`. Supply fresh credentials through protected configuration, remove them after setup and recreate the backend without those settings. Never reuse old example credentials.
+
+After verifying an officer’s identity and authorization, use **Dashboard → Create inspector account** and transfer credentials privately. Review previously registered accounts separately. Existing accounts retain their current access.
 
 **🎮 Your game board**
 

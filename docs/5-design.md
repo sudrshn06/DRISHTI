@@ -40,7 +40,7 @@ Do not document or design Supervisor or Rule Administrator navigation unless tho
 
 ## 4. Authentication page
 
-The authentication portal uses the full DRISHTI brand asset and a clear sign-in/register form. It should communicate institutional purpose without obscuring the credential task.
+The authentication portal uses the full DRISHTI brand asset and a sign-in form and guidance to contact an administrator for access. The administrator dashboard opens inspector enrollment in a separate dialog and keeps the administrator signed in. It should communicate institutional purpose without obscuring the credential task.
 
 Requirements:
 

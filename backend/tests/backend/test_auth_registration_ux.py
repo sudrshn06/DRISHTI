@@ -10,8 +10,24 @@ from app.repositories.user_repository import UserRepository
 from app.core.security import hash_password, verify_password
 
 @pytest.fixture
-def client():
-    return TestClient(app)
+def client(db_session):
+    """Exercise the inspector enrollment contract as a signed-in administrator."""
+    username = f"enroller_{uuid.uuid4().hex[:10]}"
+    password = uuid.uuid4().hex
+    admin = UserRepository.create_user(
+        db_session, username, f"{username}@example.test", hash_password(password), "Enrollment Admin", role="ADMIN"
+    )
+    client = TestClient(app)
+    try:
+        login = client.post("/api/auth/login", json={"username": username, "password": password})
+        assert login.status_code == 200
+        client.headers["Authorization"] = "Bearer " + login.json()["access_token"]
+        yield client
+    finally:
+        client.close()
+        db_session.delete(admin)
+        db_session.commit()
+
 
 @pytest.fixture
 def db_session():
@@ -24,12 +40,12 @@ def db_session():
 
 
 # ==============================================================================
-# 1. PUBLIC REGISTRATION & ARGON2ID SECURITY
+# 1. ADMINISTRATOR ENROLLMENT & ARGON2ID SECURITY
 # ==============================================================================
 
 def test_1_register_inspector_successfully(client: TestClient, db_session: Session):
     """
-    Verifies that a new inspector can register via POST /api/auth/register
+    Verifies that an administrator can enroll a new inspector via POST /api/auth/register
     and receives a 201 response with valid UserResponse.
     """
     uname = f"reg_insp_{uuid.uuid4().hex[:6]}"
@@ -176,7 +192,7 @@ def test_6_duplicate_username_rejected_409(client: TestClient, db_session: Sessi
             "full_name": "User One",
             "username": uname,
             "email": email1,
-            "password": "Password123!"
+            "password": "Synthetic field officer passphrase!"
         }
     )
     assert res1.status_code == 201
@@ -187,7 +203,7 @@ def test_6_duplicate_username_rejected_409(client: TestClient, db_session: Sessi
             "full_name": "User Two",
             "username": uname,
             "email": email2,
-            "password": "Password123!"
+            "password": "Synthetic field officer passphrase!"
         }
     )
     assert res2.status_code == 409
@@ -208,7 +224,7 @@ def test_7_duplicate_email_rejected_409(client: TestClient, db_session: Session)
             "full_name": "User One",
             "username": uname1,
             "email": shared_email,
-            "password": "Password123!"
+            "password": "Synthetic field officer passphrase!"
         }
     )
     assert res1.status_code == 201
@@ -219,7 +235,7 @@ def test_7_duplicate_email_rejected_409(client: TestClient, db_session: Session)
             "full_name": "User Two",
             "username": uname2,
             "email": shared_email,
-            "password": "Password123!"
+            "password": "Synthetic field officer passphrase!"
         }
     )
     assert res2.status_code == 409
@@ -236,7 +252,7 @@ def test_8_invalid_email_format_rejected_422(client: TestClient, db_session: Ses
             "full_name": "Bad Email User",
             "username": f"bad_mail_{uuid.uuid4().hex[:6]}",
             "email": "not-an-email-address",
-            "password": "Password123!"
+            "password": "Synthetic field officer passphrase!"
         }
     )
     assert res.status_code == 422
@@ -433,8 +449,8 @@ def test_15_registered_inspector_cannot_access_other_inspector_case(client: Test
     """
     # 1. Inspector A creates an inspection
     uname_a = f"insp_a_{uuid.uuid4().hex[:6]}"
-    client.post("/api/auth/register", json={"full_name": "Inspector A", "username": uname_a, "email": f"{uname_a}@drishti.gov.in", "password": "Password123!"})
-    token_a = client.post("/api/auth/login", json={"username": uname_a, "password": "Password123!"}).json()["access_token"]
+    client.post("/api/auth/register", json={"full_name": "Inspector A", "username": uname_a, "email": f"{uname_a}@drishti.gov.in", "password": "Synthetic field officer passphrase!"})
+    token_a = client.post("/api/auth/login", json={"username": uname_a, "password": "Synthetic field officer passphrase!"}).json()["access_token"]
     
     insp_res = client.post(
         "/api/inspections",
@@ -445,8 +461,8 @@ def test_15_registered_inspector_cannot_access_other_inspector_case(client: Test
 
     # 2. Inspector B registers
     uname_b = f"insp_b_{uuid.uuid4().hex[:6]}"
-    client.post("/api/auth/register", json={"full_name": "Inspector B", "username": uname_b, "email": f"{uname_b}@drishti.gov.in", "password": "Password123!"})
-    token_b = client.post("/api/auth/login", json={"username": uname_b, "password": "Password123!"}).json()["access_token"]
+    client.post("/api/auth/register", json={"full_name": "Inspector B", "username": uname_b, "email": f"{uname_b}@drishti.gov.in", "password": "Synthetic field officer passphrase!"})
+    token_b = client.post("/api/auth/login", json={"username": uname_b, "password": "Synthetic field officer passphrase!"}).json()["access_token"]
 
     # 3. Inspector B attempts to access Inspector A's case -> 404
     idor_res = client.get(f"/api/inspections/{insp_id}", headers={"Authorization": f"Bearer {token_b}"})
@@ -459,8 +475,8 @@ def test_16_registered_inspector_cannot_use_admin_user_management(client: TestCl
     when attempting to use administrative user-management endpoints.
     """
     uname = f"field_insp_{uuid.uuid4().hex[:6]}"
-    client.post("/api/auth/register", json={"full_name": "Field Inspector", "username": uname, "email": f"{uname}@drishti.gov.in", "password": "Password123!"})
-    token = client.post("/api/auth/login", json={"username": uname, "password": "Password123!"}).json()["access_token"]
+    client.post("/api/auth/register", json={"full_name": "Field Inspector", "username": uname, "email": f"{uname}@drishti.gov.in", "password": "Synthetic field officer passphrase!"})
+    token = client.post("/api/auth/login", json={"username": uname, "password": "Synthetic field officer passphrase!"}).json()["access_token"]
 
     headers = {"Authorization": f"Bearer {token}"}
 
@@ -475,9 +491,128 @@ def test_16_registered_inspector_cannot_use_admin_user_management(client: TestCl
             "full_name": "Escalated User",
             "username": f"esc_{uuid.uuid4().hex[:6]}",
             "email": f"esc_{uuid.uuid4().hex[:6]}@drishti.gov.in",
-            "password": "Password123!",
+            "password": "Synthetic field officer passphrase!",
             "role": "ADMIN"
         },
         headers=headers
     )
     assert create_res.status_code == 403
+
+
+@pytest.mark.parametrize("route", ["register", "users"])
+def test_enrollment_requires_current_admin(route, client, db_session):
+    body = dict(username="candidate_" + uuid.uuid4().hex[:8], full_name="Test Officer",
+                email=uuid.uuid4().hex + "@example.test", password=uuid.uuid4().hex)
+    path = "/api/auth/" + route
+    assert TestClient(app).post(path, json=body).status_code == 401
+    admin = UserRepository.get_by_id(db_session, client.get("/api/auth/me").json()["user_id"])
+    admin.role = "INSPECTOR"
+    db_session.commit()
+    assert client.post(path, json=body).status_code == 403
+    admin.role = "ADMIN"
+    admin.is_active = False
+    db_session.commit()
+    assert client.post(path, json=body).status_code == 401
+    assert UserRepository.get_by_username(db_session, body["username"]) is None
+
+
+def test_admin_can_issue_admin_only_through_management_route(client, db_session):
+    body = dict(username="newadmin_" + uuid.uuid4().hex[:8], full_name="Test Administrator",
+                email=uuid.uuid4().hex + "@example.test", password=uuid.uuid4().hex, role="ADMIN")
+    result = client.post("/api/auth/users", json=body)
+    assert result.status_code == 201 and result.json()["role"] == "ADMIN"
+    try:
+        assert client.post("/api/auth/register", json={**body, "username": body["username"].upper(),
+                           "email": "new" + body["email"]}).status_code == 409
+        assert client.post("/api/auth/users", json={**body, "username": body["email"],
+                           "email": "new" + body["email"]}).status_code == 400
+    finally:
+        db_session.delete(UserRepository.get_by_id(db_session, result.json()["user_id"]))
+        db_session.commit()
+
+
+def test_operator_bootstrap_has_no_http_side_effects(monkeypatch):
+    from sqlalchemy import create_engine
+    from sqlalchemy.pool import StaticPool
+    from app.bootstrap_admin import bootstrap_admin
+    from app.core.config import settings
+    from app.schemas.user import UserRegisterRequest
+
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    from app.models.audit import AuditEvent
+    AuditEvent.__table__.create(engine)
+    UserModel.__table__.create(engine)
+    account = UserRegisterRequest(username="operator", full_name="Operator",
+                                  password=uuid.uuid4().hex, email="ops@example.test")
+    monkeypatch.setattr(settings, "admin_bootstrap_username", account.username)
+    monkeypatch.setattr(settings, "admin_bootstrap_password", account.password)
+    with Session(engine) as db:
+        from app.core import audit
+        monkeypatch.setattr(audit, "_sink", engine)
+        monkeypatch.setitem(app.dependency_overrides, get_db, lambda: db)
+        anonymous = TestClient(app)
+        login = dict(username=account.username, password=account.password)
+        assert anonymous.post("/api/auth/login", json=login).status_code == 401
+        assert anonymous.post("/api/auth/register", json=account.model_dump()).status_code == 401
+        assert db.query(UserModel).count() == 0
+        admin = bootstrap_admin(db, account)
+        assert admin.role == "ADMIN"
+        assert anonymous.post("/api/auth/login", json=login).status_code == 200
+        admin.is_active = False
+        db.commit()
+        with pytest.raises(ValueError, match="already exists"):
+            bootstrap_admin(db, account, allow_existing_inspectors=True)
+        assert db.query(UserModel).count() == 1
+    engine.dispose()
+
+
+def test_legacy_inspector_installation_requires_explicit_bootstrap():
+    from sqlalchemy import create_engine
+    from app.bootstrap_admin import bootstrap_admin
+    from app.schemas.user import UserRegisterRequest
+
+    engine = create_engine("sqlite://")
+    from app.models.audit import AuditEvent
+    AuditEvent.__table__.create(engine)
+    UserModel.__table__.create(engine)
+    with Session(engine) as db:
+        inspector = UserRepository.create_user(db, "legacy", "legacy@example.test",
+                                               hash_password(uuid.uuid4().hex), "Existing")
+        account = UserRegisterRequest(username="operator", full_name="Operator",
+                                      password=uuid.uuid4().hex, email="ops@example.test")
+        with pytest.raises(ValueError, match="already exist"):
+            bootstrap_admin(db, account)
+        assert bootstrap_admin(db, account, allow_existing_inspectors=True).role == "ADMIN"
+        db.refresh(inspector)
+        assert inspector.role == "INSPECTOR" and inspector.is_active
+    engine.dispose()
+
+
+def test_concurrent_case_variant_enrollment():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from app.repositories.user_repository import DuplicateIdentity
+
+    name = "race_" + uuid.uuid4().hex[:12]
+    ready = Barrier(2)
+    digest = hash_password(uuid.uuid4().hex)
+
+    def enroll(index):
+        with SessionLocal() as db:
+            ready.wait(timeout=10)
+            try:
+                UserRepository.create_user(
+                    db, name.upper() if index else name, f"{name}{index}@example.org", digest, "Test Officer"
+                )
+            except DuplicateIdentity:
+                assert not db.in_transaction()
+                return "duplicate"
+            return "created"
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert sorted(pool.map(enroll, range(2))) == ["created", "duplicate"]
+    finally:
+        with SessionLocal() as db:
+            db.query(UserModel).filter(UserModel.username.in_([name, name.upper()])).delete()
+            db.commit()

@@ -28,3 +28,12 @@ test('validation links feedback to the field and treats structured errors as unt
   assert.equal(page.split("typeof err.response?.data?.detail === 'string'").length - 1, 2)
   assert.equal(page.split('err.response?.status === 429').length - 1, 2)
 })
+
+test('enrollment is separate from public sign-in and only offered to admins', async () => {
+  const dashboard = await readFile(new URL('../src/pages/Dashboard.jsx', import.meta.url), 'utf8')
+  const [auth, enrollment] = page.split('export function InspectorEnrollment')
+  assert.doesNotMatch(auth.split('export default function AuthPortal')[1], /registerUser|signup|Create Account/i)
+  assert.match(dashboard, /role === 'ADMIN' && admin && \([\s\S]*<InspectorEnrollment/)
+  assert.match(enrollment, /registerUser\(\{ full_name: fullName, username, email, password \}\)/)
+  assert.doesNotMatch(enrollment, /loginUser\(|localStorage\.setItem/)
+})

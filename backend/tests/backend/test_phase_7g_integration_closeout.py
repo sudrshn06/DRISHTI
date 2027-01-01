@@ -173,6 +173,23 @@ def test_7g_complete_inspector_journey(client: TestClient, db_session: Session):
     assert docx_res.headers["content-type"] == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     assert docx_res.content.startswith(b"PK")  # ZIP header for DOCX
 
+    from app.models.audit import AuditEvent
+    chain = [
+        (create_res, "create_inspection"), (up_front, "upload_capture"),
+        (up_back, "upload_capture"), (review_res, "confirm_inspection_package_information"),
+        (fin_res, "finalize_inspection"), (pdf_res, "download_inspection_report_pdf"),
+        (docx_res, "download_inspection_report_docx"),
+    ]
+    revisions = []
+    for response, operation in chain:
+        event = db_session.get(AuditEvent, response.headers["x-request-id"])
+        assert event.operation == operation and event.outcome == "success"
+        assert event.actor_id == user_alpha.user_id and event.object_id == insp_id
+        assert event.revision
+        revisions.append(event.revision)
+    assert len(set(revisions[:5])) == 5
+    assert revisions[4] == revisions[5] == revisions[6]
+
     # 8. Query History
     hist_res = client.get(f"/api/inspections?search={insp_id[:8]}", headers=headers_alpha)
     assert hist_res.status_code == 200

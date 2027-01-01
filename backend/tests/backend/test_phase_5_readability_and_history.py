@@ -346,6 +346,9 @@ def history_reference_case():
         InspectionRepository.create_inspection(db, session, created_by_user_id=user.user_id)
         InspectionRepository.add_capture_and_update_inspection_state(db, session, capture)
         if lifecycle == "FINALIZED":
+            from app.services.officer_review_service import confirm_package_information_review
+            confirm_package_information_review(session, user_id=user.user_id, username=user.username)
+            InspectionRepository.update_inspection_state(db, session)
             session.lifecycle_status = lifecycle
             session.report_snapshot = generate_inspection_report(session, _default_plan)
             InspectionRepository.finalize_with_snapshot(db, session)

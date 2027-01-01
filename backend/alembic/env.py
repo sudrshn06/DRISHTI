@@ -21,7 +21,7 @@ config = context.config
 
 # Override sqlalchemy.url with the value from app settings
 # This ensures migrations use the same DATABASE_URL as the app
-config.set_main_option("sqlalchemy.url", settings.database_url)
+config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
 
 # Interpret the config file for Python logging if present
 if config.config_file_name is not None:

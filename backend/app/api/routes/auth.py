@@ -1,10 +1,15 @@
-import logging
+from datetime import datetime, timezone
+from uuid import uuid4
+from sqlalchemy import delete, func
+from sqlalchemy.dialects.postgresql import insert
+from fastapi.security import HTTPAuthorizationCredentials
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.audit import authenticated, commit_change
 from app.db.session import get_db
-from app.models.user import UserModel
+from app.models.user import UserModel, RevokedToken
 from app.schemas.user import (
     LoginRequest,
     TokenResponse,
@@ -12,92 +17,60 @@ from app.schemas.user import (
     UserCreate,
     UserRegisterRequest
 )
-from app.repositories.user_repository import UserRepository
-from app.core.security import hash_password, verify_password, create_access_token
-from app.api.deps import get_current_user, require_admin
+from app.repositories.user_repository import DuplicateIdentity, UserRepository
+from app.core.security import hash_password, verify_password, create_access_token, decode_access_token
+from app.api.deps import get_current_user, require_admin, http_bearer
 from app.core.rate_limit import limit_login, limit_registration
 
-logger = logging.getLogger(__name__)
+
+_DUMMY_HASH = hash_password(uuid4().hex)
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
-@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED,
-             dependencies=[Depends(limit_registration)])
-async def register(
-    user_in: UserRegisterRequest,
-    db: Session = Depends(get_db)
-):
-    """
-    Public registration endpoint for Legal Metrology Inspectors.
-    - Strictly creates accounts with role = INSPECTOR.
-    - Enforces unique username and email.
-    - Password is automatically hashed with Argon2id.
-    """
-    # Seed bootstrap admin if DB is empty
-    UserRepository.bootstrap_admin_if_empty(db)
 
-    # Check username uniqueness
-    if UserRepository.get_by_username(db, user_in.username):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Username '{user_in.username}' is already taken."
+def _provision(db: Session, account: UserRegisterRequest, role: str, conflict_status: int):
+    try:
+        user = UserRepository.create_user(
+            db=db,
+            username=account.username,
+            email=account.email,
+            password_hash=hash_password(account.password),
+            full_name=account.full_name,
+            role=role,
         )
-
-    # Check email uniqueness
-    if UserRepository.get_by_email(db, user_in.email):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Email '{user_in.email}' is already registered."
-        )
-
-    p_hash = hash_password(user_in.password)
-    user = UserRepository.create_user(
-        db=db,
-        username=user_in.username,
-        email=user_in.email,
-        password_hash=p_hash,
-        full_name=user_in.full_name,
-        role="INSPECTOR"
-    )
-
+    except DuplicateIdentity as exc:
+        raise HTTPException(status_code=conflict_status, detail=str(exc)) from exc
     return UserResponse.model_validate(user)
 
+
+@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(require_admin), Depends(limit_registration)])
+def register(user_in: UserRegisterRequest, db: Session = Depends(get_db)):
+    """Enroll a verified officer. Only an active administrator may issue access."""
+    return _provision(db, user_in, "INSPECTOR", status.HTTP_409_CONFLICT)
+
+
 @router.post("/login", response_model=TokenResponse, dependencies=[Depends(limit_login)])
-async def login(request: LoginRequest, db: Session = Depends(get_db)):
+def login(request: LoginRequest, db: Session = Depends(get_db)):
     """
     Authenticates a user with username/email and password.
     Returns a signed JWT access token.
     """
-    # Seed bootstrap admin if DB is empty on first login attempt
-    UserRepository.bootstrap_admin_if_empty(db)
-
     user = UserRepository.get_by_username_or_email(db, request.username)
-    if not user:
+    verified = verify_password(request.password, user.password_hash if user else _DUMMY_HASH)
+    if not user or not user.is_active or not verified:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid username or password.",
-            headers={"WWW-Authenticate": "Bearer"}
+            status_code=401, detail="Invalid username or password.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User account is inactive.",
-            headers={"WWW-Authenticate": "Bearer"}
-        )
-
-    if not verify_password(request.password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid username or password.",
-            headers={"WWW-Authenticate": "Bearer"}
-        )
-
+    authenticated(user.user_id)
     # Generate JWT token
     token = create_access_token(
         user_id=user.user_id,
         role=user.role,
-        username=user.username
+        username=user.username,
+        session_version=user.session_version,
     )
 
     return TokenResponse(
@@ -106,6 +79,22 @@ async def login(request: LoginRequest, db: Session = Depends(get_db)):
         user=UserResponse.model_validate(user)
     )
 
+@router.post("/logout", status_code=204)
+def logout(credentials: HTTPAuthorizationCredentials = Depends(http_bearer),
+           current_user: UserModel = Depends(get_current_user), db: Session = Depends(get_db)):
+    # Expiry may occur between dependency validation and this handler.
+    from jwt import ExpiredSignatureError
+    try:
+        claims = decode_access_token(credentials.credentials)
+    except ExpiredSignatureError:
+        return
+    db.execute(delete(RevokedToken).where(RevokedToken.expires_at <= func.now()))
+    db.execute(insert(RevokedToken).values(
+        jti=claims["jti"], expires_at=datetime.fromtimestamp(claims["exp"], timezone.utc)
+    ).on_conflict_do_nothing())
+    commit_change(db, current_user.user_id)
+
+
 @router.get("/me", response_model=UserResponse)
 async def get_me(current_user: UserModel = Depends(get_current_user)):
     """
@@ -113,41 +102,12 @@ async def get_me(current_user: UserModel = Depends(get_current_user)):
     """
     return UserResponse.model_validate(current_user)
 
-@router.post("/users", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-async def create_user(
-    user_in: UserCreate,
-    admin: UserModel = Depends(require_admin),
-    db: Session = Depends(get_db)
-):
-    """
-    Administrative endpoint to register new Inspectors or Admins.
-    Guarded strictly by ADMIN role.
-    """
-    # Check username uniqueness
-    if UserRepository.get_by_username(db, user_in.username):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Username '{user_in.username}' is already taken."
-        )
+@router.post("/users", response_model=UserResponse, status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(require_admin), Depends(limit_registration)])
+def create_user(user_in: UserCreate, db: Session = Depends(get_db)):
+    """Administrative provisioning for either supported role."""
+    return _provision(db, user_in, user_in.role.value, status.HTTP_400_BAD_REQUEST)
 
-    # Check email uniqueness
-    if UserRepository.get_by_email(db, user_in.email):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Email '{user_in.email}' is already registered."
-        )
-
-    p_hash = hash_password(user_in.password)
-    user = UserRepository.create_user(
-        db=db,
-        username=user_in.username,
-        email=user_in.email,
-        password_hash=p_hash,
-        full_name=user_in.full_name,
-        role=user_in.role.value if hasattr(user_in.role, "value") else str(user_in.role)
-    )
-
-    return UserResponse.model_validate(user)
 
 @router.get("/users", response_model=List[UserResponse])
 async def list_users(

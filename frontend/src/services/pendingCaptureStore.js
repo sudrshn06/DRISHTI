@@ -52,13 +52,17 @@ const runTransaction = async (mode, operation) => {
   }
 };
 
-const pendingKey = (inspectionId, viewId) => `${inspectionId}:${viewId}`;
+const pendingKey = (inspectionId, viewId, officerId) => {
+  if (!officerId) throw new Error('Officer identity required');
+  return JSON.stringify([officerId, inspectionId, viewId]);
+};
 
-export const savePendingCapture = async (inspectionId, viewId, file) => {
+export const savePendingCapture = async (inspectionId, viewId, file, officerId) => {
   const record = {
-    key: pendingKey(inspectionId, viewId),
+    key: pendingKey(inspectionId, viewId, officerId),
     inspectionId,
     viewId,
+    officerId,
     blob: file,
     name: file.name || `${viewId.toLowerCase()}-package-photo`,
     type: file.type || 'image/jpeg',
@@ -69,11 +73,12 @@ export const savePendingCapture = async (inspectionId, viewId, file) => {
   return record;
 };
 
-export const listPendingCaptures = async (inspectionId) => {
+export const listPendingCaptures = async (inspectionId, officerId) => {
+  if (!officerId) return [];
   const records = await runTransaction('readonly', (store) => (
     store.index('inspectionId').getAll(inspectionId)
   ));
-  return (records || []).map((record) => ({
+  return (records || []).filter((record) => record.officerId === officerId).map((record) => ({
     ...record,
     file: new File([record.blob], record.name, {
       type: record.type,
@@ -82,6 +87,6 @@ export const listPendingCaptures = async (inspectionId) => {
   }));
 };
 
-export const removePendingCapture = async (inspectionId, viewId) => {
-  await runTransaction('readwrite', (store) => store.delete(pendingKey(inspectionId, viewId)));
+export const removePendingCapture = async (inspectionId, viewId, officerId) => {
+  await runTransaction('readwrite', (store) => store.delete(pendingKey(inspectionId, viewId, officerId)));
 };

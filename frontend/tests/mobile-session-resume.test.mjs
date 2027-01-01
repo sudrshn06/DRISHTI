@@ -114,3 +114,43 @@ test('active inspection and file selection are preserved across mobile picker re
   assert.match(checklist, /type="button"\s+onClick=\{\(\) => openView\(nextMissing\.view_id\)\}/);
   assert.match(checklist, /capture="environment"[\s\S]*?handleFileSelection\(view\.view_id, event\)/);
 });
+
+test('tab session requires expiry and an individual session ID', async () => {
+  const { tokenSession } = await import('../src/services/sessionState.js');
+  const token = (claims) => 'header.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.signature';
+  assert.equal(tokenSession('malformed'), null);
+  assert.equal(tokenSession(token({ sub: 'alpha', exp: 100 })), null);
+  assert.deepEqual(tokenSession(token({ sub: 'alpha', exp: 100, jti: 'one' })),
+    { userId: 'alpha', expires: 100000 });
+});
+
+test('production rejects plaintext and embedded credentials', async () => {
+  const { approvedDestination } = await import('../src/services/sessionState.js');
+  assert.equal(approvedDestination('http://localhost:8000/api'), '');
+  assert.equal(approvedDestination('https://user@example.org'), '');
+  assert.equal(approvedDestination('javascript:alert(1)'), '');
+  assert.equal(approvedDestination('https://example.org/api'), 'https://example.org/api');
+  assert.equal(approvedDestination('http://localhost:8000/api', true), 'http://localhost:8000/api');
+});
+
+
+test('a previous session check cannot resolve or clear a new sign-in check', async () => {
+  const pending = [];
+  const validate = createSessionRevalidator(() => new Promise(resolve => pending.push(resolve)));
+  const old = validate('previous');
+  const next = validate('new');
+  assert.notEqual(old, next);
+  await Promise.resolve();
+  pending[0]('first');
+  assert.equal(await old, 'first');
+  assert.equal(validate('new'), next);
+  pending[1]('second');
+  assert.equal(await next, 'second');
+});
+
+test('page return checks the current identity without renewing a token', async () => {
+  const app = await source('App.jsx');
+  assert.match(app, /addEventListener\('pageshow', reconnect\)/);
+  assert.match(app, /revalidateCurrentUser\(token\)/);
+  assert.match(app, /user.user_id !== tokenSession\(token\)/);
+});

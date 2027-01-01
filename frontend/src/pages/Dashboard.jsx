@@ -1,3 +1,4 @@
+import { InspectorEnrollment } from '../components/auth/AuthPortal';
 import ReportDownloads from '../components/ReportDownloads';
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, AlertTriangle, ArrowRight, ClipboardList, FileCheck2, FileText, Plus, ShieldCheck, Users } from 'lucide-react';
@@ -54,6 +55,8 @@ function MetricCard({ label, value, note, icon: Icon, onClick, tone = 'navy' }) 
 }
 
 export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHistory }) {
+  const [enrolling, setEnrolling] = useState(false);
+  const [createdOfficer, setCreatedOfficer] = useState('');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -105,10 +108,21 @@ export default function Dashboard({ onStartNew, onOpenInspection, onNavigateToHi
 
     {role === 'ADMIN' && admin && (
       <section className="portal-card p-5">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="civic-section-title flex items-center gap-2 text-base font-extrabold tracking-tight text-[#102a43]"><Users size={16} className="text-[#087f83]" />Organisation overview</h2>
-          <span className="rounded border border-[#bfd3e2] bg-[#e8f6f5] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#087f83]">Admin view</span>
+          <button type="button" aria-haspopup="dialog" className="min-h-11 rounded-lg border border-slate-300 px-3 text-sm font-bold text-teal-800"
+            onClick={() => { setCreatedOfficer(''); setEnrolling(true); }}>
+            Create inspector account
+          </button>
         </div>
+        {createdOfficer && <p role="status" className="mt-3 text-sm text-teal-800">Inspector account created for {createdOfficer}.</p>}
+        {enrolling && (
+          <InspectorEnrollment onClose={() => setEnrolling(false)} onCreated={(username) => {
+            setEnrolling(false);
+            setCreatedOfficer(username);
+            load();
+          }} />
+        )}
         <div className="mt-4 grid gap-px overflow-hidden rounded-[8px] border border-[#cbd5e1] bg-[#cbd5e1] sm:grid-cols-3">
           {[
             ['Registered inspectors', admin.total_inspectors],

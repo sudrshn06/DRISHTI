@@ -13,8 +13,10 @@ from urllib.parse import quote
 
 import httpx
 from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
+from app.services import vision_privacy
 from app.services.contextual_vision_provider import ContextualVisionProvider
 from app.schemas.gemini import (
     GeminiAnalysisStatus,
@@ -29,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 GEMINI_API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models"
 GEMINI_SCHEMA_VERSION = "1.0"
-GEMINI_PROMPT_VERSION = "stage1.0"
+GEMINI_PROMPT_VERSION = "stage1.1-private"
 
 _SUPPORTED_RESPONSE_SCHEMA_KEYS = {
     "$id",
@@ -305,7 +307,7 @@ def build_gemini_prompt(view_id: str, capture_id: Optional[str] = None) -> str:
     return f"""
 You are reading one photographic view of a packaged commodity for an officer-assistive evidence system.
 Capture view: {view_id}.
-Server capture identifier: {capture_id or "assigned by the server after validation"}.
+Capture identifiers are assigned locally. Omit them.
 
 Return only observations grounded in text or layout visibly present in this image. Do not guess missing
 declarations. Omit optional declarations or use an empty list when they are not visible. Preserve the exact visible wording
@@ -385,9 +387,20 @@ class GeminiPackageReader(ContextualVisionProvider):
         if not self.api_key.strip():
             return self._fallback(GeminiAnalysisStatus.DISABLED, "MISSING_API_KEY")
 
+        if not settings.gemini_processing_approved:
+            return self._fallback(GeminiAnalysisStatus.DISABLED, "PROCESSING_NOT_APPROVED")
+        if settings.gemini_daily_request_limit == 0:
+            return self._fallback(GeminiAnalysisStatus.QUOTA_UNAVAILABLE, "LOCAL_DAILY_LIMIT")
+        try:
+            outbound = await run_in_threadpool(vision_privacy.outbound_image, image_bytes, media_type)
+        except Exception:
+            return self._fallback(GeminiAnalysisStatus.FAILED, "IMAGE_PREPARATION_FAILED")
+        if not await run_in_threadpool(vision_privacy.budget.reserve, settings.gemini_daily_request_limit):
+            return self._fallback(GeminiAnalysisStatus.QUOTA_UNAVAILABLE, "LOCAL_DAILY_LIMIT")
+
         request_payload = {
             "systemInstruction": {
-                "parts": [{"text": build_gemini_prompt(view_id, capture_id)}],
+                "parts": [{"text": build_gemini_prompt(view_id)}],
             },
             "contents": [
                 {
@@ -396,7 +409,7 @@ class GeminiPackageReader(ContextualVisionProvider):
                         {
                             "inlineData": {
                                 "mimeType": media_type,
-                                "data": base64.b64encode(image_bytes).decode("ascii"),
+                                "data": base64.b64encode(outbound).decode("ascii"),
                             }
                         },
                         {"text": "Read this package view into the required structured observation schema."},
@@ -418,6 +431,7 @@ class GeminiPackageReader(ContextualVisionProvider):
                 url,
                 headers={"x-goog-api-key": self.api_key, "Content-Type": "application/json"},
                 json=request_payload,
+                follow_redirects=False,
             )
             if response.status_code == 429:
                 return self._fallback(GeminiAnalysisStatus.QUOTA_UNAVAILABLE, "QUOTA_OR_RATE_LIMIT")
@@ -466,7 +480,7 @@ class GeminiPackageReader(ContextualVisionProvider):
         except ValidationError as exc:
             logger.warning(
                 "Gemini structured response failed local validation: %s",
-                exc.errors(include_url=False),
+                exc.error_count(),
             )
             return self._fallback(GeminiAnalysisStatus.INVALID_RESPONSE, "SCHEMA_VALIDATION_FAILED")
         except (json.JSONDecodeError, ValueError, TypeError):
@@ -482,7 +496,7 @@ class GeminiPackageReader(ContextualVisionProvider):
             logger.warning("Gemini package reading request failed; continuing with existing OCR flow.")
             return self._fallback(GeminiAnalysisStatus.FAILED, "REQUEST_FAILED")
         except Exception:
-            logger.exception("Unexpected Gemini adapter failure; continuing with existing OCR flow.")
+            logger.warning("Unexpected Gemini adapter failure; continuing with existing OCR flow.")
             return self._fallback(GeminiAnalysisStatus.FAILED, "UNEXPECTED_FAILURE")
         finally:
             if owns_client:
