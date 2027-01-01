@@ -11,19 +11,18 @@ import InspectionHistory from './pages/InspectionHistory';
 import MultiViewInspection from './pages/MultiViewInspection';
 import PrepareCase from './pages/PrepareCase';
 import RuleLibrary from './pages/RuleLibrary';
-import { currentToken, endSession, getCurrentUser, logoutUser } from './services/api';
+import { getCurrentUser, logoutUser } from './services/api';
 import {
   clearSessionState,
   createSessionRevalidator,
   isExplicitAuthRejection,
-  approvedDestination, tokenSession,
   readSessionUser,
   readWorkspaceState,
   saveSessionUser,
   saveWorkspaceState,
 } from './services/sessionState';
 
-const EXTERNAL_PORTAL_URL = approvedDestination(import.meta.env.VITE_EXTERNAL_COMPLAINT_PORTAL_URL);
+const EXTERNAL_PORTAL_URL = import.meta.env.VITE_EXTERNAL_COMPLAINT_PORTAL_URL || '';
 const revalidateCurrentUser = createSessionRevalidator(getCurrentUser);
 
 const NAV_ITEMS = [
@@ -36,14 +35,13 @@ const NAV_ITEMS = [
 
 function App() {
   const [initialAuth] = useState(() => {
-    const hasToken = Boolean(currentToken());
-    const cached = hasToken ? readSessionUser() : null;
+    const hasToken = Boolean(localStorage.getItem('drishti_token'));
     return {
       hasToken,
-      cachedUser: cached?.user_id === tokenSession(currentToken())?.userId ? cached : null,
+      cachedUser: hasToken ? readSessionUser() : null,
     };
   });
-  const [initialWorkspace] = useState(() => initialAuth.cachedUser ? readWorkspaceState() : { activeView: 'dashboard', selectedInspectionId: null });
+  const [initialWorkspace] = useState(() => readWorkspaceState());
   const [currentUser, setCurrentUser] = useState(initialAuth.cachedUser);
   const [authLoading, setAuthLoading] = useState(
     initialAuth.hasToken && !initialAuth.cachedUser,
@@ -55,26 +53,24 @@ function App() {
   const [historyFilters, setHistoryFilters] = useState(null);
 
   useEffect(() => {
-    const token = currentToken();
+    const token = localStorage.getItem('drishti_token');
     if (!token) {
       clearSessionState();
       return undefined;
     }
 
     let active = true;
-    revalidateCurrentUser(token)
+    revalidateCurrentUser()
       .then((user) => {
-        if (!active || currentToken() !== token) return;
-        if (user.user_id !== tokenSession(token)?.userId) {
-          endSession(token);
-          return;
-        }
+        if (!active) return;
         saveSessionUser(user);
         setCurrentUser(user);
       })
       .catch((error) => {
         if (!active || !isExplicitAuthRejection(error)) return;
-        endSession(token);
+        logoutUser();
+        clearSessionState();
+        setCurrentUser(null);
       })
       .finally(() => {
         if (active) setAuthLoading(false);
@@ -96,50 +92,13 @@ function App() {
     if (view !== 'history') setHistoryFilters(null);
   };
 
-  const resetWorkspace = () => {
+  const handleLogout = () => {
+    logoutUser();
+    clearSessionState();
     setCurrentUser(null);
     setSelectedInspectionId(null);
     setHistoryFilters(null);
     setActiveView('dashboard');
-  };
-
-  useEffect(() => {
-    const token = currentToken();
-    const expires = tokenSession(token)?.expires;
-    const check = () => {
-      if (expires && expires <= Date.now()) endSession(token);
-    };
-    const timer = expires && setTimeout(check, Math.max(0, expires - Date.now()));
-    const reconnect = () => {
-      check();
-      if (token && token === currentToken()) {
-        revalidateCurrentUser(token).then((user) => {
-          if (token !== currentToken()) return;
-          if (user.user_id !== tokenSession(token)?.userId) {
-            endSession(token);
-            return;
-          }
-          saveSessionUser(user);
-          setCurrentUser(user);
-        }).catch((error) => {
-          if (isExplicitAuthRejection(error)) endSession(token);
-        });
-      }
-    };
-    window.addEventListener('online', reconnect);
-    window.addEventListener('pageshow', reconnect);
-    window.addEventListener('drishti-session-ended', resetWorkspace);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('online', reconnect);
-      window.removeEventListener('pageshow', reconnect);
-      window.removeEventListener('drishti-session-ended', resetWorkspace);
-    };
-  }, [currentUser]);
-
-  const handleLogout = () => {
-    logoutUser();
-    resetWorkspace();
   };
 
   const handleOpenInspection = (inspectionId) => {
@@ -263,14 +222,13 @@ function App() {
           {activeView === 'reports' && <InspectionHistory onOpenInspection={handleOpenInspection} onStartNew={handleStartNewInspection} initialFilters={{ lifecycle_status: 'FINALIZED' }} reportsOnly />}
           {activeView === 'multi-view' && (
             <MultiViewInspection
-              officerId={currentUser.user_id}
               initialInspectionId={selectedInspectionId}
               onInspectionStarted={setSelectedInspectionId}
               onBackToHistory={() => navigate('history')}
               onPrepareCase={(inspectionId) => { setSelectedInspectionId(inspectionId); setActiveView('prepare-case'); }}
             />
           )}
-          {activeView === 'prepare-case' && <PrepareCase officerId={currentUser.user_id} inspectionId={selectedInspectionId} onBack={() => setActiveView('multi-view')} externalPortalUrl={EXTERNAL_PORTAL_URL} />}
+          {activeView === 'prepare-case' && <PrepareCase inspectionId={selectedInspectionId} onBack={() => setActiveView('multi-view')} externalPortalUrl={EXTERNAL_PORTAL_URL} />}
           {activeView === 'rule-library' && <RuleLibrary />}
         </div>
       </div>

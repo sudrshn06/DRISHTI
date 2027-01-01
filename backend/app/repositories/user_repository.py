@@ -1,28 +1,19 @@
 import uuid
+import logging
 from typing import Optional, List
 from sqlalchemy.orm import Session
-from sqlalchemy import select, func, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select, func
 
-from app.core.audit import commit_change
 from app.models.user import UserModel
+from app.core.config import settings
+from app.core.security import hash_password
 
-
-class DuplicateIdentity(ValueError):
-    """An account already uses this sign-in identifier."""
-
+logger = logging.getLogger(__name__)
 
 class UserRepository:
     """
     Repository layer for PostgreSQL persistence operations on Users.
     """
-
-    @staticmethod
-    def lock_enrollment(db: Session) -> None:
-        # Serialize the case-insensitive checks and insert across PostgreSQL workers.
-        # Shared by bootstrap and enrollment without granting account UPDATE to the API.
-        if db.get_bind().dialect.name == "postgresql":
-            db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('drishti.enrollment', 0))"))
 
     @staticmethod
     def create_user(
@@ -31,7 +22,7 @@ class UserRepository:
         email: str,
         password_hash: str,
         full_name: str,
-        role: str = "INSPECTOR", *, bootstrap: bool = False
+        role: str = "INSPECTOR"
     ) -> UserModel:
         """Persists a new user record."""
         user = UserModel(
@@ -43,22 +34,8 @@ class UserRepository:
             role=role.upper(),
             is_active=True
         )
-        try:
-            UserRepository.lock_enrollment(db)
-            if UserRepository.get_by_username_or_email(db, user.username):
-                raise DuplicateIdentity("Username is already taken.")
-            if UserRepository.get_by_username_or_email(db, user.email):
-                raise DuplicateIdentity("Email is already registered.")
-            db.add(user)
-            commit_change(db, user.user_id, operator="bootstrap_admin" if bootstrap else None)
-        except IntegrityError as exc:
-            db.rollback()
-            if getattr(exc.orig, "pgcode", None) == "23505" or "UNIQUE constraint failed" in str(exc.orig):
-                raise DuplicateIdentity("Username or email is already registered.") from exc
-            raise
-        except Exception:
-            db.rollback()
-            raise
+        db.add(user)
+        db.commit()
         db.refresh(user)
         return user
 
@@ -94,3 +71,27 @@ class UserRepository:
         """Lists users with pagination."""
         stmt = select(UserModel).order_by(UserModel.created_at.desc()).offset(skip).limit(limit)
         return list(db.scalars(stmt).all())
+
+    @staticmethod
+    def bootstrap_admin_if_empty(db: Session) -> Optional[UserModel]:
+        """
+        Safely seeds a bootstrap administrator if users table is empty and
+        bootstrap credentials are provided via environment configuration.
+        """
+        count = db.scalar(select(func.count(UserModel.user_id)))
+        if count == 0:
+            username = settings.admin_bootstrap_username
+            password = settings.admin_bootstrap_password
+            email = settings.admin_bootstrap_email or f"{username}@drishti.local"
+            if username and password:
+                logger.info(f"Bootstrapping initial admin user from environment: {username}")
+                p_hash = hash_password(password)
+                return UserRepository.create_user(
+                    db=db,
+                    username=username,
+                    email=email,
+                    password_hash=p_hash,
+                    full_name="System Administrator",
+                    role="ADMIN"
+                )
+        return None

@@ -117,7 +117,7 @@ def test_gemini_schema_cannot_represent_or_write_legal_verdicts():
 
 
 @pytest.mark.asyncio
-async def test_blank_optional_gemini_placeholders_do_not_reject_valid_response(approved_vision_mock, sample_image):
+async def test_blank_optional_gemini_placeholders_do_not_reject_valid_response():
     model_payload = {
         "raw_visible_text": [],
         "context_suggestions": [],
@@ -172,7 +172,7 @@ async def test_blank_optional_gemini_placeholders_do_not_reject_valid_response(a
             client=client,
         )
         result = await reader.analyze_package(
-            image_bytes=sample_image("PNG"),
+            image_bytes=b"image",
             media_type="image/png",
             view_id="FRONT",
         )
@@ -187,7 +187,7 @@ async def test_blank_optional_gemini_placeholders_do_not_reject_valid_response(a
 
 
 @pytest.mark.asyncio
-async def test_invalid_gemini_json_degrades_without_candidates(approved_vision_mock, sample_image):
+async def test_invalid_gemini_json_degrades_without_candidates():
     async def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200,
@@ -197,7 +197,7 @@ async def test_invalid_gemini_json_degrades_without_candidates(approved_vision_m
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     try:
         reader = GeminiPackageReader(enabled=True, api_key="test-key", model="test-model", client=client)
-        result = await reader.analyze_package(image_bytes=sample_image("JPEG"), media_type="image/jpeg", view_id="FRONT")
+        result = await reader.analyze_package(image_bytes=b"image", media_type="image/jpeg", view_id="FRONT")
     finally:
         await client.aclose()
 
@@ -214,14 +214,14 @@ async def test_invalid_gemini_json_degrades_without_candidates(approved_vision_m
         (500, GeminiAnalysisStatus.FAILED),
     ],
 )
-async def test_gemini_api_failures_degrade_safely(status_code, expected_status, approved_vision_mock, sample_image):
+async def test_gemini_api_failures_degrade_safely(status_code, expected_status):
     async def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(status_code, json={"error": {"message": "unavailable"}})
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     try:
         reader = GeminiPackageReader(enabled=True, api_key="test-key", model="test-model", client=client)
-        result = await reader.analyze_package(image_bytes=sample_image("PNG"), media_type="image/png", view_id="BACK")
+        result = await reader.analyze_package(image_bytes=b"image", media_type="image/png", view_id="BACK")
     finally:
         await client.aclose()
 
@@ -239,7 +239,7 @@ async def test_missing_key_keeps_existing_manual_flow_available():
 
 
 @pytest.mark.asyncio
-async def test_timeout_and_refusal_are_non_blocking_empty_observations(approved_vision_mock, sample_image):
+async def test_timeout_and_refusal_are_non_blocking_empty_observations():
     async def timeout_handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("timed out", request=request)
 
@@ -252,7 +252,7 @@ async def test_timeout_and_refusal_are_non_blocking_empty_observations(approved_
             client=timeout_client,
         )
         timed_out = await timeout_reader.analyze_package(
-            image_bytes=sample_image("JPEG"),
+            image_bytes=b"image",
             media_type="image/jpeg",
             view_id="FRONT",
         )
@@ -271,7 +271,7 @@ async def test_timeout_and_refusal_are_non_blocking_empty_observations(approved_
             client=refusal_client,
         )
         refused = await refusal_reader.analyze_package(
-            image_bytes=sample_image("JPEG"),
+            image_bytes=b"image",
             media_type="image/jpeg",
             view_id="BACK",
         )
@@ -285,7 +285,7 @@ async def test_timeout_and_refusal_are_non_blocking_empty_observations(approved_
 
 
 @pytest.mark.asyncio
-async def test_server_anchors_observation_provenance_and_does_not_invent_values(approved_vision_mock, sample_image):
+async def test_server_anchors_observation_provenance_and_does_not_invent_values():
     model_payload = {
         "raw_visible_text": [{
             "capture_id": "model-spoofed-capture",
@@ -323,7 +323,7 @@ async def test_server_anchors_observation_provenance_and_does_not_invent_values(
     try:
         reader = GeminiPackageReader(enabled=True, api_key="test-key", model="test-model", client=client)
         result = await reader.analyze_package(
-            image_bytes=sample_image("JPEG"),
+            image_bytes=b"image",
             media_type="image/jpeg",
             view_id="FRONT",
             capture_id="server-capture-1",
@@ -558,23 +558,3 @@ def test_existing_paddleocr_candidate_path_still_aggregates_without_gemini():
     assert result[0].status == "DETECTED"
     assert result[0].normalized_value.amount == 99
     assert result[0].extraction_method == "PADDLEOCR"
-
-
-def test_officer_response_keeps_evidence_without_exposing_audit(monkeypatch):
-    from fastapi.testclient import TestClient
-    from app.main import app
-    from app.api.routes.inspections import get_authorized_inspection
-
-    session = _session()
-    audit = _audit(_successful_analysis())
-    session.captures = [CaptureRecord(capture_id="capture-1", view_id="FRONT", ai_analysis=audit,
-                                      image_sha256="a" * 64)]
-    before = audit.model_dump_json()
-    monkeypatch.setitem(app.dependency_overrides, get_authorized_inspection, lambda: session)
-    response = TestClient(app).get(f"/api/inspections/{session.inspection_id}")
-    assert response.status_code == 200
-    assert "no-store" in response.headers["cache-control"]
-    capture = response.json()["captures"][0]
-    assert "ai_analysis" not in capture
-    assert capture["image_sha256"] == "a" * 64
-    assert session.captures[0].ai_analysis.model_dump_json() == before

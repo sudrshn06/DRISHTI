@@ -26,8 +26,7 @@ export const readSessionUser = (storage = sessionStorageForBrowser()) => {
 
 export const saveSessionUser = (user, storage = sessionStorageForBrowser()) => {
   try {
-    const { user_id, username, full_name, role } = user;
-    storage.setItem(SESSION_USER_KEY, JSON.stringify({ user_id, username, full_name, role }));
+    storage.setItem(SESSION_USER_KEY, JSON.stringify(user));
   } catch {
     // A valid token remains authoritative when session storage is unavailable.
   }
@@ -79,51 +78,23 @@ export const isExplicitAuthRejection = (error) => (
 export const createSessionRevalidator = (loadCurrentUser, timeoutMs = 12000) => {
   let inFlight = null;
 
-  let session;
-  return (expectedSession) => {
-    if (inFlight && session === expectedSession) return inFlight;
-    session = expectedSession;
+  return () => {
+    if (inFlight) return inFlight;
 
     let timeoutId;
     const timeout = new Promise((_, reject) => {
       timeoutId = setTimeout(() => reject(new Error('Secure session check timed out')), timeoutMs);
     });
 
-    const pending = Promise.race([
+    inFlight = Promise.race([
       Promise.resolve().then(loadCurrentUser),
       timeout,
     ]).finally(() => {
       clearTimeout(timeoutId);
-      if (inFlight === pending) {
-        inFlight = null;
-        session = undefined;
-      }
+      inFlight = null;
     });
-    inFlight = pending;
 
     return inFlight;
   };
 };
 
-
-// Client checks are for timely UI lockout only. The API verifies the signature.
-export function tokenSession(token) {
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    if (!payload.sub || !payload.jti || !Number.isSafeInteger(payload.exp)) return null;
-    return { userId: payload.sub, expires: payload.exp * 1000 };
-  } catch {
-    return null;
-  }
-}
-
-export function approvedDestination(value, development = false) {
-  try {
-    const url = new URL(value);
-    if (url.username || url.password || url.hash) return '';
-    if (url.protocol === 'https:' || (development && url.protocol === 'http:')) return value;
-  } catch {
-    return '';
-  }
-  return '';
-}

@@ -31,7 +31,7 @@ const translateEnum = (val) => {
   return mapping[val] || val.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 };
 
-export const PrepareCase = ({ officerId, inspectionId, onBack, externalPortalUrl }) => {
+export const PrepareCase = ({ inspectionId, onBack, externalPortalUrl }) => {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [officerNotes, setOfficerNotes] = useState('');
@@ -40,7 +40,7 @@ export const PrepareCase = ({ officerId, inspectionId, onBack, externalPortalUrl
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [showTechnicalDetails, setShowTechnicalDetails] = useState({});
-
+  const [draftInitialized, setDraftInitialized] = useState(false);
   const [showPortalConfirmation, setShowPortalConfirmation] = useState(false);
 
   useEffect(() => {
@@ -62,37 +62,30 @@ export const PrepareCase = ({ officerId, inspectionId, onBack, externalPortalUrl
   const identity = useMemo(() => getProductIdentity(session), [session]);
   const portalConfigured = Boolean(externalPortalUrl);
 
-  const draftStorageKey = officerId && inspectionId ? `drishti_complaint_draft_${officerId}_${inspectionId}` : null;
+  const draftStorageKey = inspectionId ? `drishti_complaint_draft_${inspectionId}` : null;
 
   useEffect(() => {
-    if (!session || !draftStorageKey) return;
-    // The read-only summary always comes from the authorized finalized record.
-    setComplaintDraft(buildRegulatoryEscalationSummary(session));
-    try {
-      const saved = JSON.parse(localStorage.getItem(draftStorageKey));
-      if (saved?.expiresAt > Date.now() && typeof saved.officerNotes === 'string') {
-        setOfficerNotes(saved.officerNotes);
-      } else if (saved) {
-        localStorage.removeItem(draftStorageKey);
+    if (session) {
+      if (draftStorageKey) {
+        try {
+          const savedDraft = JSON.parse(localStorage.getItem(draftStorageKey));
+          if (savedDraft?.officerNotes) {
+            setOfficerNotes(savedDraft.officerNotes || '');
+          }
+        } catch {
+          localStorage.removeItem(draftStorageKey);
+        }
       }
-    } catch {
-      // A blocked storage area must not prevent opening a case.
-    }
-  }, [session, draftStorageKey]);
 
-  const updateNotes = (notes) => {
-    setOfficerNotes(notes);
-    setSuccess(false);
-    if (!draftStorageKey) return;
-    try {
-      if (!notes) localStorage.removeItem(draftStorageKey);
-      else localStorage.setItem(draftStorageKey, JSON.stringify({
-        officerNotes: notes, expiresAt: Date.now() + 24 * 60 * 60 * 1000,
-      }));
-    } catch {
-      setError('Notes could not be stored on this device.');
+      setComplaintDraft(buildRegulatoryEscalationSummary(session));
+      setDraftInitialized(true);
     }
-  };
+  }, [session, allViolations, draftStorageKey]);
+
+  useEffect(() => {
+    if (!draftInitialized || !draftStorageKey) return;
+    localStorage.setItem(draftStorageKey, JSON.stringify({ complaintDraft, officerNotes }));
+  }, [complaintDraft, officerNotes, draftInitialized, draftStorageKey]);
 
   const handleExportPackage = async () => {
     setIsExporting(true);
@@ -104,7 +97,8 @@ export const PrepareCase = ({ officerId, inspectionId, onBack, externalPortalUrl
         officer_notes: officerNotes
       });
       setSuccess(true);
-    } catch {
+    } catch (err) {
+      console.error(err);
       setError('Could not prepare the evidence package. Check the connection and try again.');
     } finally {
       setIsExporting(false);
@@ -245,7 +239,10 @@ export const PrepareCase = ({ officerId, inspectionId, onBack, externalPortalUrl
               <label htmlFor="officer-notes" className="field-label mt-4">Officer notes (optional)</label>
               <p id="notes-help" className="case-hint">These notes accompany the evidence package. They do not change the findings.</p>
               <textarea id="officer-notes" aria-describedby="notes-help" value={officerNotes}
-                onChange={(e) => updateNotes(e.target.value)}
+                onChange={(e) => {
+                  setOfficerNotes(e.target.value);
+                  setSuccess(false);
+                }}
                 placeholder="Add observations about the package or inspection conditions" rows={3} />
               <button type="button" onClick={handleExportPackage} disabled={isExporting || allViolations.length === 0}
                 aria-busy={isExporting} className="case-action case-download mt-4">

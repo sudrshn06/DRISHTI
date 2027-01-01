@@ -1,5 +1,4 @@
 import axios from 'axios';
-import { approvedDestination, tokenSession, clearSessionState } from './sessionState';
 
 const baseURL =
   import.meta.env.VITE_API_BASE_URL ||
@@ -9,59 +8,13 @@ const api = axios.create({
   baseURL,
 });
 
-const tokenKey = 'drishti_token';
-let accessToken = null;
-try {
-  // Never import a machine-wide legacy session into a new tab.
-  localStorage.removeItem(tokenKey);
-  accessToken = sessionStorage.getItem(tokenKey);
-} catch {
-  // Storage-restricted browsers can still use the in-memory session.
-}
-
-function storeToken(token) {
-  accessToken = token;
-  try {
-    if (token) sessionStorage.setItem(tokenKey, token);
-    else sessionStorage.removeItem(tokenKey);
-  } catch {
-    // In-memory only.
-  }
-}
-
-export const currentToken = () => accessToken;
-export const endSession = (expected) => {
-  if (!expected || accessToken !== expected) return;
-  storeToken(null);
-  clearSessionState();
-  window.dispatchEvent(new Event('drishti-session-ended'));
-};
-
-if (accessToken && !(tokenSession(accessToken)?.expires > Date.now())) endSession(accessToken);
-
+// Attach Authorization header automatically if JWT token is stored in localStorage
 api.interceptors.request.use((config) => {
-  const destination = new URL(baseURL, window.location.origin);
-  if (!approvedDestination(destination.href, import.meta.env.DEV)
-      || new URL(config.url, destination).origin !== destination.origin) {
-    throw new Error('Invalid API destination');
-  }
-  if (accessToken && config.url !== '/auth/login') {
-    config.headers.Authorization = `Bearer ${accessToken}`;
+  const token = localStorage.getItem('drishti_token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
-}, (error) => { throw error; }, { synchronous: true });
-
-api.interceptors.response.use((response) => {
-  if (response.config.url === '/auth/logout') return response;
-  const sent = response.config.headers.Authorization;
-  if (sent && sent !== `Bearer ${accessToken}`) throw new axios.CanceledError('Session changed');
-  return response;
-}, (error) => {
-  const sent = error.config?.headers?.Authorization;
-  if (error.response?.status === 401 && sent && sent === `Bearer ${accessToken}`) {
-    endSession(accessToken);
-  }
-  return Promise.reject(error);
 });
 
 export const analyzeImage = async (file) => {
@@ -210,8 +163,7 @@ export const registerUser = async ({ username, email, full_name, password }) => 
 export const loginUser = async ({ username, password }) => {
   const response = await api.post('/auth/login', { username, password });
   if (response.data?.access_token) {
-    clearSessionState();
-    storeToken(response.data.access_token);
+    localStorage.setItem('drishti_token', response.data.access_token);
   }
   return response.data;
 };
@@ -222,11 +174,7 @@ export const getCurrentUser = async () => {
 };
 
 export const logoutUser = () => {
-  const token = accessToken;
-  if (!token) return;
-  const revoke = api.post('/auth/logout', null, { timeout: 6000 });
-  endSession(token);
-  return revoke.catch(() => undefined);
+  localStorage.removeItem('drishti_token');
 };
 
 export const downloadEvidencePackage = async (inspectionId, payload, filename = null) => {

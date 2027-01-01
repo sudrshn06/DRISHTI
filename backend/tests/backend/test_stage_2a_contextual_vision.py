@@ -128,7 +128,7 @@ async def test_enabled_without_key_starts_and_never_calls_network():
 
 
 @pytest.mark.asyncio
-async def test_valid_structured_candidate_is_accepted_with_server_provenance(approved_vision_mock, sample_image):
+async def test_valid_structured_candidate_is_accepted_with_server_provenance():
     async def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=_gemini_response(_payload()))
 
@@ -137,7 +137,7 @@ async def test_valid_structured_candidate_is_accepted_with_server_provenance(app
         result = await GeminiPackageReader(
             enabled=True, api_key="mock-key", model="mock-model", client=client
         ).analyze_package(
-            image_bytes=sample_image("JPEG"), media_type="image/jpeg", view_id="BACK", capture_id="capture-7"
+            image_bytes=b"image", media_type="image/jpeg", view_id="BACK", capture_id="capture-7"
         )
     finally:
         await client.aclose()
@@ -149,14 +149,14 @@ async def test_valid_structured_candidate_is_accepted_with_server_provenance(app
 
 
 @pytest.mark.asyncio
-async def test_malformed_json_is_rejected_safely(approved_vision_mock, sample_image):
+async def test_malformed_json_is_rejected_safely():
     async def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=_gemini_response("not-json"))
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     try:
         result = await GeminiPackageReader(enabled=True, api_key="mock-key", client=client).analyze_package(
-            image_bytes=sample_image("PNG"), media_type="image/png", view_id="FRONT"
+            image_bytes=b"image", media_type="image/png", view_id="FRONT"
         )
     finally:
         await client.aclose()
@@ -166,14 +166,14 @@ async def test_malformed_json_is_rejected_safely(approved_vision_mock, sample_im
 
 
 @pytest.mark.asyncio
-async def test_timeout_falls_back_without_observations(approved_vision_mock, sample_image):
+async def test_timeout_falls_back_without_observations():
     async def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("mock timeout", request=request)
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     try:
         result = await GeminiPackageReader(enabled=True, api_key="mock-key", client=client).analyze_package(
-            image_bytes=sample_image("JPEG"), media_type="image/jpeg", view_id="FRONT"
+            image_bytes=b"image", media_type="image/jpeg", view_id="FRONT"
         )
     finally:
         await client.aclose()
@@ -183,14 +183,14 @@ async def test_timeout_falls_back_without_observations(approved_vision_mock, sam
 
 
 @pytest.mark.asyncio
-async def test_unexpected_provider_exception_falls_back_without_raising(approved_vision_mock, sample_image):
+async def test_unexpected_provider_exception_falls_back_without_raising():
     async def handler(_request: httpx.Request) -> httpx.Response:
         raise RuntimeError("mock provider failure")
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     try:
         result = await GeminiPackageReader(enabled=True, api_key="mock-key", client=client).analyze_package(
-            image_bytes=sample_image("JPEG"), media_type="image/jpeg", view_id="FRONT"
+            image_bytes=b"image", media_type="image/jpeg", view_id="FRONT"
         )
     finally:
         await client.aclose()
@@ -200,7 +200,7 @@ async def test_unexpected_provider_exception_falls_back_without_raising(approved
 
 
 @pytest.mark.asyncio
-async def test_invalid_schema_falls_back_without_partial_candidate(approved_vision_mock, sample_image):
+async def test_invalid_schema_falls_back_without_partial_candidate():
     invalid = _payload()
     invalid["declarations"]["mrp"]["legal_status"] = "PASS"
 
@@ -210,7 +210,7 @@ async def test_invalid_schema_falls_back_without_partial_candidate(approved_visi
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     try:
         result = await GeminiPackageReader(enabled=True, api_key="mock-key", client=client).analyze_package(
-            image_bytes=sample_image("JPEG"), media_type="image/jpeg", view_id="FRONT"
+            image_bytes=b"image", media_type="image/jpeg", view_id="FRONT"
         )
     finally:
         await client.aclose()
@@ -220,14 +220,14 @@ async def test_invalid_schema_falls_back_without_partial_candidate(approved_visi
 
 
 @pytest.mark.asyncio
-async def test_uncertainty_is_preserved_without_confirmation(approved_vision_mock, sample_image):
+async def test_uncertainty_is_preserved_without_confirmation():
     async def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=_gemini_response(_payload(uncertain=True)))
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     try:
         result = await GeminiPackageReader(enabled=True, api_key="mock-key", client=client).analyze_package(
-            image_bytes=sample_image("JPEG"), media_type="image/jpeg", view_id="FRONT"
+            image_bytes=b"image", media_type="image/jpeg", view_id="FRONT"
         )
     finally:
         await client.aclose()
@@ -287,7 +287,7 @@ async def test_contextual_service_creates_isolated_append_only_audit_envelope():
 
 
 @pytest.mark.asyncio
-async def test_secret_is_absent_from_logs_results_and_persisted_audit(caplog, approved_vision_mock, sample_image):
+async def test_secret_is_absent_from_logs_results_and_persisted_audit(caplog):
     secret = "stage2a-secret-sentinel"
 
     async def handler(_request: httpx.Request) -> httpx.Response:
@@ -303,7 +303,7 @@ async def test_secret_is_absent_from_logs_results_and_persisted_audit(caplog, ap
             capture_id="capture-1",
             view_id="FRONT",
             image_sha256="b" * 64,
-            image_bytes=sample_image("JPEG"),
+            image_bytes=b"image",
             media_type="image/jpeg",
         )
     finally:

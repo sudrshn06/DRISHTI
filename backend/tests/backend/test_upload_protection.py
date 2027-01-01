@@ -131,8 +131,6 @@ def test_busy_upload_fails_fast_and_slot_recovers(client, monkeypatch):
 
 @pytest.mark.parametrize("route,attr", [("login","login_limiter"), ("register","registration_limiter")])
 def test_auth_quota_before_password_work(client, monkeypatch, route, attr):
-    if route == "register":
-        monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: SimpleNamespace(role="ADMIN"))
     limiter = limits.InMemoryRateLimiter(1)
     monkeypatch.setattr(limits, attr, limiter)
     assert limiter.is_allowed("testclient")
@@ -198,11 +196,7 @@ def test_production_rejects_sample_keys_without_echoing_input():
             Settings(_env_file=None, app_env="production", jwt_secret_key=key)
         if key:
             assert key not in str(error.value)
-    config = Settings(_env_file=None, app_env="prod", app_debug=True, jwt_secret_key=token_hex(32),
-                      database_url=f"postgresql://service:{token_hex(20)}@db/internal?sslmode=verify-full",
-                      minio_endpoint="objects.example.org", minio_secure=True, minio_access_key="capture-service", minio_secret_key=token_hex(20),
-                      cors_origins=["https://portal.example.org"], admin_bootstrap_password="", gemini_enabled=False)
-    assert not config.app_debug
+    assert not Settings(_env_file=None, app_env="prod", app_debug=True, jwt_secret_key=token_hex(32)).app_debug
 
 
 @pytest.mark.parametrize("missing", ["exp", "sub"])

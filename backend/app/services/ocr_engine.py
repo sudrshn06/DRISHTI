@@ -62,7 +62,7 @@ def get_ocr_model():
                         enable_mkldnn=False
                     )
                 except Exception as e:
-                    logger.error("Failed to initialize PaddleOCR")
+                    logger.error(f"Failed to initialize PaddleOCR: {e}", exc_info=True)
                     raise HTTPException(
                         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                         detail={"error": {"code": "OCR_PROCESSING_FAILED", "message": "OCR engine initialization failed."}}
@@ -165,7 +165,7 @@ def analyze_image(image: np.ndarray) -> List[OcrLine]:
         with _inference_lock:
             lines = _recognized_lines(ocr.ocr(working), working.shape, sx, sy)
     except Exception as exc:
-        logger.error("PaddleOCR execution failed")
+        logger.exception("PaddleOCR execution failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"error": {"code": "OCR_PROCESSING_FAILED", "message": "OCR engine execution failed."}}
@@ -181,7 +181,7 @@ def analyze_image(image: np.ndarray) -> List[OcrLine]:
             else:
                 lines = retry
         except Exception as exc:
-            logger.error("PaddleOCR recovery pass failed")
+            logger.exception("PaddleOCR recovery pass failed")
             if not lines:
                 raise HTTPException(500, detail={"error": {
                     "code": "OCR_PROCESSING_FAILED", "message": "OCR recovery failed."

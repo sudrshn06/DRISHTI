@@ -5,9 +5,8 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
-from app.core.audit import authenticated, authorized
 from app.db.session import get_db
-from app.models.user import UserModel, RevokedToken
+from app.models.user import UserModel
 from app.schemas.inspection import InspectionSession
 from app.repositories.user_repository import UserRepository
 from app.core.security import decode_access_token
@@ -49,7 +48,7 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"}
         )
     except Exception as e:
-        logger.warning("Unexpected token decode error")
+        logger.warning(f"Unexpected token decode error: {e}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials.",
@@ -72,10 +71,6 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"}
         )
 
-    if user.session_version != payload["ver"] or db.get(RevokedToken, payload["jti"]) is not None:
-        raise HTTPException(status_code=401, detail="Session ended. Please sign in again.",
-                            headers={"WWW-Authenticate": "Bearer"})
-
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -83,7 +78,6 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"}
         )
 
-    authenticated(user.user_id)
     return user
 
 def get_current_user_optional(
@@ -141,10 +135,22 @@ def get_authorized_inspection(
             headers={"WWW-Authenticate": "Bearer"}
         )
 
-    # Scope the lookup before loading any capture, audit or snapshot payload.
-    if current_user.role not in {"ADMIN", "INSPECTOR"} or not current_user.user_id:
-        raise HTTPException(status_code=403, detail="Account access is not authorized.")
-    owner = None if current_user.role == "ADMIN" else current_user.user_id
-    session = _get_or_load_session(inspection_id, db, owner_id=owner)
-    authorized(session)
+    session = _get_or_load_session(inspection_id, db)
+    if not session:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Inspection not found")
+
+    if session.created_by_user_id:
+        if current_user.role != "ADMIN" and session.created_by_user_id != current_user.user_id:
+            logger.warning(
+                f"Unauthorized access attempt to inspection {inspection_id} by user {current_user.username} (owner: {session.created_by_user_id})"
+            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Inspection not found")
+    else:
+        # Legacy NULL-owner inspection: strictly ADMIN only
+        if current_user.role != "ADMIN":
+            logger.warning(
+                f"Unauthorized access attempt to legacy NULL-owner inspection {inspection_id} by non-admin user {current_user.username}"
+            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Inspection not found")
+
     return session

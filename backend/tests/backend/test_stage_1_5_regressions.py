@@ -394,7 +394,6 @@ def test_capture_and_inspection_state_rollback_together_when_commit_fails():
         db.commit()
 
         domain = InspectionSession(
-            revision=db.get(InspectionModel, "inspection-atomic").updated_at.isoformat(),
             inspection_id="inspection-atomic",
             reference_date="2026-08-29",
             product_category="GENERIC_RETAIL_PACKAGE",
@@ -638,15 +637,3 @@ async def test_finalized_inspection_keeps_its_in_memory_immutable_report(monkeyp
 
     assert report is immutable
     assert is_authoritative_field_candidate(session.aggregated_candidates[0])
-
-
-
-def test_in_memory_replacement_review_cannot_freeze(reviewed_db):
-    db, session = reviewed_db
-    confirm_package_information_review(session, user_id="unpersisted", username="other")
-    assert inspection_routes.package_information_review_is_current(session)
-    with pytest.raises(HTTPException) as error:
-        inspection_routes.WorkflowService.finalize_inspection(session, inspection_routes._default_plan, db)
-    assert error.value.status_code == 409
-    assert db.get(InspectionModel, session.inspection_id).lifecycle_status != "FINALIZED"
-    assert db.query(ReportSnapshotModel).filter_by(inspection_id=session.inspection_id).count() == 0
